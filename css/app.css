@@ -1272,3 +1272,10 @@ html.fx3d.dark .card a:not(.btn), html.fx3d.dark .hint a { color: #c9b8ff; }
 .mh-all { margin: 4px 0 8px; }
 .ac-act .btn.sm { padding: 5px 10px; min-height: 32px; font-size: 12.5px; }
 .ac-flag .btn.sm { padding: 5px 10px; min-height: 32px; font-size: 12.5px; }
+
+/* v2.7.3: "sorted by % change" rows were squashed (flex-shrink) so % and value got cut */
+.cols-list > .col-row.tm-cell { flex: 0 0 auto; min-height: 46px; height: auto; overflow: visible; line-height: 1.25; padding: 8px 6px; grid-template-columns: minmax(0, 38%) minmax(0, 1fr) minmax(64px, auto); }
+.cols-list .cr-l { font-size: 14px; }
+.cols-list .cr-l small { font-size: 12px; margin-top: 2px; }
+.cols-list .cr-v { font-size: 14px; white-space: nowrap; overflow: visible; max-width: none; text-align: right; }
+.cols-list { max-height: 70vh; }

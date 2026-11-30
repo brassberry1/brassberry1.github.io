@@ -1,6 +1,7 @@
 {
-  "version": "2.7.2",
+  "version": "2.7.3",
   "notes": [
+    "Fix: 'sorted by % change' list rows were squashed, so % and value were cut. Rows are now taller with bigger text.",
     "FD scan: bank name now found even when the logo is a picture (Union Bank / Vyom, IFSC codes, or any '... Bank' name).",
     "FD scan: when the receipt has no principal, it is calculated from maturity amount, rate and dates (quarterly compounding). You can edit it before saving.",
     "New: Check accounts (Menu › Check accounts, or Family). Every main name with each sub-folder, its broker, holdings per type, value and last import, plus warnings: empty folders, no broker tag, duplicate names, holdings from several brokers in one folder, holdings without a folder, and entries that look like they belong to another name.",
