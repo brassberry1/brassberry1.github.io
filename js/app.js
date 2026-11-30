@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.7.1';
+  var APP_VERSION = '2.7.2';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -4147,6 +4147,9 @@
     var r = { raw: s };
     var low = flat.toLowerCase();
     for (var i = 0; i < BANKS.length; i++) { var b = BANKS[i]; var re = new RegExp('\\b' + b.replace(/[.*+?^${}()|[\]\\&]/g, function (c) { return c === '&' ? '(?:&|and)' : '\\' + c; }) + '\\b', 'i'); if (re.test(flat)) { r.bank = b === 'SBI' ? 'State Bank of India' : (b === 'PNB' ? 'Punjab National Bank' : b); break; } }
+    if (!r.bank) { var AL = [[/\bunion\s*bank\b|\bubin0?\d|\bvyom\b|\bdric[\s-]*dep/i, 'Union Bank of India'], [/\bsbin0?\d|\bstate\s*bank\b/i, 'State Bank of India'], [/\bbarb0?\d|\bbob\b/i, 'Bank of Baroda'], [/\bhdfc0?\d/i, 'HDFC Bank'], [/\bicic0?\d/i, 'ICICI Bank'], [/\bpunb0?\d/i, 'Punjab National Bank'], [/\bcnrb0?\d/i, 'Canara Bank'], [/\bkkbk0?\d/i, 'Kotak Mahindra Bank'], [/\butib0?\d/i, 'Axis Bank']];
+      for (var ai = 0; ai < AL.length; ai++) if (AL[ai][0].test(flat)) { r.bank = AL[ai][1]; break; }
+      if (!r.bank) { var gb = flat.match(/\b([A-Z][A-Za-z]{2,20}(?:\s+[A-Z][A-Za-z]{1,20}){0,2}\s+Bank(?:\s+of\s+[A-Z][a-z]+)?)\b/); if (gb && !/^(the|your|our|nominee|branch)\b/i.test(gb[1])) r.bank = gb[1]; } }
     r.maturityAmount = amountAfter(flat, /(maturity\s*(amount|value|amt)|amount\s*(on|at|payable on)\s*maturity|maturity\s*proceeds)\s*(\(\s*(rs|inr|₹)\.?\s*\))?\s*[:\-]?/i);
     var noMat = flat.replace(/(maturity\s*(amount|value|amt)|amount\s*(on|at|payable on)\s*maturity)[^\d]{0,25}[\d,]+(\.\d+)?/ig, ' ');
     r.principal = amountAfter(noMat, /(principal(\s*amount)?|deposit\s*amount|amount\s*of\s*(the\s*)?deposit|deposit\s*amt|amount\s*deposited|investment\s*amount|fd\s*amount|term\s*deposit\s*amount|amount\s*\(?(rs|inr|₹)|\bamount)\s*(\(\s*(rs|inr|₹)\.?\s*\))?\s*[:\-]?/i);
@@ -4174,6 +4177,15 @@
     if (r.startDate && r.maturityDate) { var t = tenureBetween(r.startDate, r.maturityDate); r.tenureMonths = t.m; r.tenureDays = t.d; }
     // rate from amounts when the receipt did not show it
     if (!r.rate && r.principal > 0 && r.maturityAmount > r.principal && r.startDate && r.maturityDate) r.rate = solveRate(r.principal, r.maturityAmount, (r.maturityDate - r.startDate) / (365 * DAYMS), r.compounding || 'quarterly');
+    // principal missing on the receipt: work it out from maturity amount + rate + dates (bank style: full quarters compounded, leftover days simple). Editable in the form.
+    if (!(r.principal > 0) && r.maturityAmount > 0 && r.rate > 0 && r.startDate && r.maturityDate) {
+      var cmp = r.compounding || 'quarterly', f1;
+      if (cmp === 'simple') f1 = 1 + r.rate / 100 * ((r.maturityDate - r.startDate) / DAYMS) / 365;
+      else { var nper = { monthly: 12, quarterly: 4, 'half-yearly': 2, yearly: 1 }[cmp] || 4, step = 12 / nper, k = 0, d0 = r.startDate;
+        while (true) { var nx = new Date(r.startDate.getFullYear(), r.startDate.getMonth() + step * (k + 1), r.startDate.getDate()); if (nx > r.maturityDate) break; k++; d0 = nx; }
+        f1 = Math.pow(1 + r.rate / 100 / nper, k) * (1 + r.rate / 100 * ((r.maturityDate - d0) / DAYMS) / 365); }
+      if (f1 > 1) { r.principal = Math.round(r.maturityAmount / f1); r.principalDerived = true; }
+    }
     if (isNaN(r.principal)) delete r.principal; if (isNaN(r.maturityAmount)) delete r.maturityAmount;
     return r;
   }
@@ -4213,7 +4225,7 @@
       fileToText(file, function (msg) { out.textContent = '⏳ ' + msg; }).then(function (text) {
         var r = parseFdText(text), got = [];
         if (r.bank) { setV('f_bank', r.bank); got.push('bank'); }
-        if (r.principal) { setV('f_p', r.principal); got.push('principal ' + C.fmtINR(r.principal, 0)); }
+        if (r.principal) { setV('f_p', r.principal); got.push((r.principalDerived ? 'principal (calculated, edit if different) ' : 'principal ') + C.fmtINR(r.principal, 0)); }
         if (r.rate) { setV('f_rate', r.rate); got.push(r.rate + '%'); }
         if (r.startDate) { setV('f_start', isoDay(r.startDate)); got.push('start ' + fmtLocal(r.startDate)); }
         if (r.maturityDate) { setV('f_mdate', isoDay(r.maturityDate)); got.push('maturity ' + fmtLocal(r.maturityDate)); }

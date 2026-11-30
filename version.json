@@ -1,6 +1,8 @@
 {
-  "version": "2.7.1",
+  "version": "2.7.2",
   "notes": [
+    "FD scan: bank name now found even when the logo is a picture (Union Bank / Vyom, IFSC codes, or any '... Bank' name).",
+    "FD scan: when the receipt has no principal, it is calculated from maturity amount, rate and dates (quarterly compounding). You can edit it before saving.",
     "New: Check accounts (Menu › Check accounts, or Family). Every main name with each sub-folder, its broker, holdings per type, value and last import, plus warnings: empty folders, no broker tag, duplicate names, holdings from several brokers in one folder, holdings without a folder, and entries that look like they belong to another name.",
     "Each sub-folder can have a broker: Kotak, ICICI Direct, Mehta Equities, Angel One, Zerodha, IFA Planet, Bank / FD or Other. The menu shows it as e.g. Indra Devi Dugar › Kotak / ICICI / Mehta. Renaming 'Bank' to 'ICICI' is one tap.",
     "Manage profiles: add a new main name (Individual / HUF / Other, colour, sub-folders), delete a profile or sub-folder (move its holdings elsewhere or delete everything), move a profile or sub-folder under another name, make a sub-folder its own profile, move selected holdings between sub-folders, reorder.",
