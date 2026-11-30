@@ -1,10 +1,27 @@
 {
-  "version": "2.7.8",
+  "version": "2.7.9",
   "notes": [
-    "Net worth now shows the split: Stocks, MF, FD and Other (PPF, EPF, NPS, gold… only when you have them), on the Home net worth card and as new columns in the Net worth & returns table for the family and each person.",
-    "FDs: holdings that sit in a folder not under any main name were counted in the family total but missing from every person's row. They now show as a 'Not under a name' row so the table adds up; fix them in Menu › Check accounts."
+    "FDs: a matured FD can now be marked Closed (paid out) or Renewed. Closed and renewed FDs no longer count in net worth or any total, and stay listed on the FDs screen under 'Closed / renewed'.",
+    "FD renewal: one tap on 'Add renewed FD' opens a new FD with the same bank, folder and nominee, principal = the old maturity value and start date = the old maturity date.",
+    "Reports › New listings: stocks you hold that listed in the last 12 months, with listing date, approximate listing price (first month close), current price, 1-month return, return since listing and your return.",
+    "New 'Not trading' list (Reports, Menu and the side menu): held stocks with no price found, no trade for 90 days, or zero volume for 3 months, with the reason for each. You can move them into a 'Not trading' sub-folder (with Undo) or set your own value per share.",
+    "Themes: new Themes section (Menu › Themes and the top of Settings) with preview tiles for Default, Mint and Midnight; tap to apply. Mint: light fintech look with mint-to-teal cards and a charcoal top bar. Midnight: navy side menu and panels, green cards, orange chips and colour icon tiles. Each theme changes cards, fonts, buttons, side menu and icons.",
+    "Optional side panel with 5 shortcuts (Menu › Side panel, off by default). Fill a slot with '+', or tap the pin next to a menu item; long-press a slot to replace or remove it.",
+    "Folder rows coloured green/red by return: on Home, each folder and person row is tinted by its overall return (Heat data style)."
   ],
   "history": [
+    {
+      "version": "2.7.9",
+      "notes": [
+        "FDs: a matured FD can now be marked Closed (paid out) or Renewed. Closed and renewed FDs no longer count in net worth or any total, and stay listed on the FDs screen under 'Closed / renewed'.",
+        "FD renewal: one tap on 'Add renewed FD' opens a new FD with the same bank, folder and nominee, principal = the old maturity value and start date = the old maturity date.",
+        "Reports › New listings: stocks you hold that listed in the last 12 months, with listing date, approximate listing price (first month close), current price, 1-month return, return since listing and your return.",
+        "New 'Not trading' list (Reports, Menu and the side menu): held stocks with no price found, no trade for 90 days, or zero volume for 3 months, with the reason for each. You can move them into a 'Not trading' sub-folder (with Undo) or set your own value per share.",
+        "Themes: new Themes section (Menu › Themes and the top of Settings) with preview tiles for Default, Mint and Midnight; tap to apply. Mint: light fintech look with mint-to-teal cards and a charcoal top bar. Midnight: navy side menu and panels, green cards, orange chips and colour icon tiles. Each theme changes cards, fonts, buttons, side menu and icons.",
+        "Optional side panel with 5 shortcuts (Menu › Side panel, off by default). Fill a slot with '+', or tap the pin next to a menu item; long-press a slot to replace or remove it.",
+        "Folder rows coloured green/red by return: on Home, each folder and person row is tinted by its overall return (Heat data style)."
+      ]
+    },
     {
       "version": "2.7.8",
       "notes": [
