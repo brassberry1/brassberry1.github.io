@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.7.4';
+  var APP_VERSION = '2.7.5';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -4253,6 +4253,25 @@
         out.innerHTML = got.length ? '✅ Found: ' + esc(got.join(' · ')) + '. <b>Please check the fields before saving.</b>' + (r.holder ? '<br>Holder on receipt: ' + esc(r.holder) : '') :
           '⚠️ Could not read FD details from this file. The file will still be saved with the FD; fill the fields by hand.';
         out.innerHTML += '<details class="mt"><summary>Text read from the file</summary><div class="pre small">' + esc(text.slice(0, 3000)) + '</div></details>';
+        // v2.7.5: name on the receipt vs the folder picked -> warn and offer the right person's folder
+        (function () {
+          var low = ' ' + String(text).toLowerCase().replace(/[^a-z]+/g, ' ') + ' ', best = null;
+          (S.persons || []).forEach(function (pp) {
+            var nm = String(pp.name || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim(); if (nm.split(' ').length < 2) return;
+            var re = new RegExp(' ' + nm + ' ', 'g'), m;
+            while ((m = re.exec(low))) { var pre = low.slice(Math.max(0, m.index - 22), m.index); if (/(nominee( name)?|c o|co|s o|w o|d o|guardian)\s*$/.test(pre)) continue; if (!best || m.index < best.at || (m.index === best.at && nm.length > best.len)) best = { p: pp, at: m.index, len: nm.length }; break; }
+          });
+          var sel = $('#f_member', body); if (!best || !sel) return;
+          var cur = personOf(sel.value); if (cur && cur.id === best.p.id) return;
+          var fs = personFolders(best.p.id); if (!fs.length) return;
+          var tgt = fs.filter(function (m) { return m.kind === 'fd'; })[0] || fs.filter(function (m) { return /bank|fd/i.test(m.name); })[0] || fs[0];
+          var w = document.createElement('div'); w.className = 'card soft mt'; w.style.border = '1px solid var(--loss)';
+          w.innerHTML = '⚠️ <b>Name on receipt: ' + esc(best.p.name) + '</b>, but the folder picked is <b>' + esc(cur ? cur.name : (member(sel.value) || {}).name || '—') + '</b>.<div class="row mt"><button type="button" class="btn sm grow" id="fd_fixmem">Move to ' + esc(tgt.name) + '</button><button type="button" class="btn sm ghost grow" id="fd_keepmem">Keep as is</button></div>';
+          out.appendChild(w);
+          $('#fd_fixmem', w).onclick = function () { sel.value = tgt.id; sel.dispatchEvent(new Event('change', { bubbles: true })); w.innerHTML = '✅ Folder changed to <b>' + esc(tgt.name) + '</b>.'; };
+          $('#fd_keepmem', w).onclick = function () { w.remove(); };
+          toast('Receipt name: ' + best.p.name + ' — check the folder');
+        })();
         drawDocs();
       }).catch(function (e) { out.textContent = '⚠️ ' + e.message + ' · the file will still be saved with the FD.'; drawDocs(); });
     }
