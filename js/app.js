@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.7.7';
+  var APP_VERSION = '2.7.8';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -758,6 +758,7 @@
     h += '<div class="grid3"><div><small>Invested</small><b>' + C.fmtShort(t.invested) + '</b></div>';
     h += '<div><small>Total P&amp;L</small><b>' + sgn(t.pnl, C.fmtShort) + '</b><small>' + C.fmtPct(t.pnlPct) + '</small></div>';
     h += '<div><small>Today</small><b>' + sgn(t.dayChange, C.fmtShort) + '</b><small>' + C.fmtPct(t.dayChangePct) + '</small></div></div>';
+    (function () { var sp = classSplit(t), parts = [['stock', 'Stocks'], ['mf', 'MF'], ['fd', 'FD'], ['other', 'Other']].filter(function (k) { return Math.abs(sp[k[0]]) >= 1; }); if (parts.length > 1) h += '<div class="nw-split">' + parts.map(function (k) { return '<div><small>' + k[1] + '</small><b>' + C.fmtShort(sp[k[0]]) + '</b></div>'; }).join('') + '</div>'; })();
     if (S.holdings.length) h += '<div class="ret-lbl">Returns · ' + esc(isScoped() ? scopeName() : 'whole family') + '</div>' + heroReturnsHtml(t.rows);
     h += '<div class="hero-status">' + priceStatusHtml(t) + '</div></div>';
     h += reminderCardHtml();
@@ -4965,17 +4966,36 @@
     var cov = function (p) { return isFinite(p.pct) ? (p.cover < 99 ? 'covers ' + Math.round(p.cover) + '%' : 'all holdings') : (loading ? 'loading…' : 'no history yet'); };
     return '<div class="grid3 ret3">' + retCell(R.ytd.label, R.ytd.pct, cov(R.ytd), R.ytd.gain) + retCell(R.qtd.label, R.qtd.pct, cov(R.qtd), R.qtd.gain) + retCell('Yearly · ' + R.yr.label, R.yr.pct, R.yr.sub) + '</div>';
   }
+  // v2.7.8: split of net worth by asset class (stocks / mutual funds / FDs / other: PPF, EPF, NPS, gold, bonds...)
+  function classSplit(t) {
+    var o = { stock: 0, mf: 0, fd: 0, other: 0 };
+    (t.rows || []).forEach(function (r) { var k = r.type === 'stock' || r.type === 'mf' || r.type === 'fd' ? r.type : 'other'; o[k] += r.value || 0; });
+    return o;
+  }
   function personReturnsCardHtml() {
     var ps = (S.persons || []).filter(function (p) { return personFolders(p.id).length; });
-    var all = C.summarize(S, ctx(), {}), R0 = returnsSet(all.rows);
-    var rowsH = '<tr class="fam-row"><td><b>👪 Whole family</b></td><td class="num"><b>' + C.fmtShort(all.value) + '</b></td>' + ['ytd', 'qtd'].map(function (k) { return '<td class="num ' + cls(R0[k].pct) + '" style="' + heatBg(R0[k].pct, 15) + '">' + (isFinite(R0[k].pct) ? C.fmtPct(R0[k].pct) : '—') + '</td>'; }).join('') + '<td class="num ' + cls(R0.yr.pct) + '">' + (isFinite(R0.yr.pct) ? C.fmtPct(R0.yr.pct) : '—') + '<small>' + esc(R0.yr.label) + '</small></td></tr>';
+    var all = C.summarize(S, ctx(), {}), R0 = returnsSet(all.rows), A0 = classSplit(all);
+    var showOther = Math.abs(A0.other) >= 1;
+    var cols = ['stock', 'mf', 'fd'].concat(showOther ? ['other'] : []);
+    var splitTds = function (sp, bold) { return cols.map(function (k) { var v = sp[k]; return '<td class="num">' + (Math.abs(v) >= 1 ? (bold ? '<b>' + C.fmtShort(v) + '</b>' : C.fmtShort(v)) : '<span class="muted">—</span>') + '</td>'; }).join(''); };
+    var retTds = function (R) { return ['ytd', 'qtd'].map(function (k) { return '<td class="num ' + cls(R[k].pct) + '" style="' + heatBg(R[k].pct, 15) + '">' + (isFinite(R[k].pct) ? C.fmtPct(R[k].pct) : '—') + '</td>'; }).join('') + '<td class="num ' + cls(R.yr.pct) + '">' + (isFinite(R.yr.pct) ? C.fmtPct(R.yr.pct) : '—') + '<small>' + esc(R.yr.label) + '</small></td>'; };
+    var rowsH = '<tr class="fam-row"><td><b>👪 Whole family</b></td><td class="num"><b>' + C.fmtShort(all.value) + '</b></td>' + splitTds(A0, true) + retTds(R0) + '</tr>';
+    var inPerson = {};
     ps.forEach(function (p) {
+      personFolders(p.id).forEach(function (m) { inPerson[m.id] = 1; });
       var t = personTotals(p.id); if (!t.rows.length) return; var R = returnsSet(t.rows);
-      rowsH += '<tr data-person="' + esc(p.id) + '"><td><i class="dot" style="background:' + esc(p.color || '#999') + '"></i>' + esc(p.name) + '</td><td class="num">' + C.fmtShort(t.value) + '</td>' + ['ytd', 'qtd'].map(function (k) { return '<td class="num ' + cls(R[k].pct) + '" style="' + heatBg(R[k].pct, 15) + '">' + (isFinite(R[k].pct) ? C.fmtPct(R[k].pct) : '—') + '</td>'; }).join('') + '<td class="num ' + cls(R.yr.pct) + '">' + (isFinite(R.yr.pct) ? C.fmtPct(R.yr.pct) : '—') + '<small>' + esc(R.yr.label) + '</small></td></tr>';
+      rowsH += '<tr data-person="' + esc(p.id) + '"><td><i class="dot" style="background:' + esc(p.color || '#999') + '"></i>' + esc(p.name) + '</td><td class="num">' + C.fmtShort(t.value) + '</td>' + splitTds(classSplit(t)) + retTds(R) + '</tr>';
     });
+    // holdings in no person's folder (no folder, or a folder not under a main name) still count in the family total: show them so the rows add up
+    var loose = all.rows.filter(function (r) { return !inPerson[r.memberId]; });
+    if (loose.length) {
+      var lt = { rows: loose, value: loose.reduce(function (s, r) { return s + (r.value || 0); }, 0) };
+      if (Math.abs(lt.value) >= 1) rowsH += '<tr><td><i class="dot" style="background:#999"></i>Not under a name <small>' + loose.length + ' holding' + (loose.length > 1 ? 's' : '') + ' · Menu › Check accounts</small></td><td class="num">' + C.fmtShort(lt.value) + '</td>' + splitTds(classSplit(lt)) + retTds(returnsSet(loose)) + '</tr>';
+    }
     var ref = A.periodRefs();
-    return '<div class="card span2"><h3>Net worth &amp; returns <span class="muted small">family and each person</span></h3><div class="tbl-wrap"><table class="tbl ret-tbl"><thead><tr><th>Person</th><th class="num">Net worth</th><th class="num">This year</th><th class="num">Q' + ref.quarter + '</th><th class="num">Yearly</th></tr></thead><tbody>' + rowsH + '</tbody></table></div>' +
-      '<p class="hint">This year = since 1 Jan ' + ref.year + ', this quarter = since the start of Q' + ref.quarter + ' (calendar). Start values: stock month-end closes, fund NAVs and FD accrual on that day; holdings bought later start at cost; PPF / EPF and other assets without history are left out. Yearly = XIRR when buy dates exist, else CAGR / simple return.</p></div>';
+    var head = '<th>Person</th><th class="num">Net worth</th><th class="num">Stocks</th><th class="num">MF</th><th class="num">FD</th>' + (showOther ? '<th class="num">Other</th>' : '') + '<th class="num">This year</th><th class="num">Q' + ref.quarter + '</th><th class="num">Yearly</th>';
+    return '<div class="card span2"><h3>Net worth &amp; returns <span class="muted small">family and each person</span></h3><div class="tbl-wrap"><table class="tbl ret-tbl"><thead><tr>' + head + '</tr></thead><tbody>' + rowsH + '</tbody></table></div>' +
+      '<p class="hint">Net worth = Stocks + MF + FD' + (showOther ? ' + Other (PPF, EPF, NPS, gold, bonds, property…)' : '') + '. FDs count at today\'s value with interest accrued so far. This year = since 1 Jan ' + ref.year + ', this quarter = since the start of Q' + ref.quarter + ' (calendar). Start values: stock month-end closes, fund NAVs and FD accrual on that day; holdings bought later start at cost; PPF / EPF and other assets without history are left out. Yearly = XIRR when buy dates exist, else CAGR / simple return.</p></div>';
   }
 
   // ---------------- heatmaps: whole family / one person, green = gain, red = loss ----------------
