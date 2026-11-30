@@ -611,6 +611,7 @@ html[data-theme="mocha"]    { --bg: #1c1714; --card: #26201b; --card2: #2f2721; 
 .upd-dot[hidden] { display: none; }
 #drawerUpdate.has-upd { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border-color: transparent; }
 .upd-notes { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+.upd-ver { margin: 10px 0 0; font-size: 12px; font-weight: 700; opacity: .7; }
 .drawer-foot .btn + .btn { margin-top: 8px; }
 html[data-theme="ocean"] .hero, html[data-theme="forest"] .hero, html[data-theme="sunset"] .hero, html[data-theme="rose"] .hero,
 html[data-theme="lavender"] .hero, html[data-theme="sand"] .hero, html[data-theme="amoled"] .hero, html[data-theme="midnight"] .hero,
