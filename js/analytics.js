@@ -56,6 +56,11 @@
         if (mk === ref.qeMonth) s.qeClose = cl[k];
       }
       s.yeKey = ref.yeKey; s.qeKey = ref.qeKey;
+      // 2.7.9: first monthly close (approximate listing price) and the close one bar before the latest (1-month return)
+      var valid = [];
+      for (var v2 = 0; v2 < cl.length; v2++) if (fin(cl[v2]) && cl[v2] > 0) valid.push(cl[v2]);
+      s.listClose = valid.length ? valid[0] : NaN;
+      s.m1Close = valid.length >= 2 ? valid[valid.length - 2] : NaN;
       out[r.symbol] = s;
     });
     return out;
@@ -366,7 +371,82 @@
     return 'rgb(' + c.join(',') + ')';
   }
 
+  // ---------- 2.7.9: new listings (first trade within the last 365 days) ----------
+  // agg: aggregateStocks(...) ; stats: CACHE.stats (firstTrade, listClose, m1Close)
+  function newListings(agg, stats, now) {
+    now = now || Date.now();
+    var out = [];
+    (agg || []).forEach(function (a) {
+      var st = (stats || {})[a.ys]; if (!st || !(st.firstTrade > 0) || st.firstTrade < now - 365 * DAY || st.firstTrade > now + DAY) return;
+      var priced = a.hasPrice && a.priceSource !== 'cost' && a.priceSource !== 'manual' && fin(a.price);
+      var p = priced ? a.price : NaN;
+      out.push({
+        ys: a.ys, symbol: a.symbol, label: a.label, name: a.name, isin: a.isin, memberIds: a.memberIds, priceSource: a.priceSource, value: a.value,
+        listedOn: st.firstTrade, listPrice: st.listClose, price: p,
+        m1Ret: fin(p) && st.m1Close > 0 ? (p / st.m1Close - 1) * 100 : NaN,
+        sinceList: fin(p) && st.listClose > 0 ? (p / st.listClose - 1) * 100 : NaN,
+        yourRet: priced && a.cost ? a.pnlPct : NaN
+      });
+    });
+    return out.sort(function (x, y) { return y.listedOn - x.listedOn; });
+  }
+
+  // ---------- 2.7.9: stocks that are not trading ----------
+  // Yahoo spark / chart (range=3mo) -> { SYM: { sum: total volume, bars: bars with a volume value } }; bars 0 = no volume data
+  function parseVolume3m(json) {
+    var j = typeof json === 'string' ? JSON.parse(json) : json, out = {};
+    function one(sym, c) {
+      if (!c) return;
+      var vol = (c.indicators && c.indicators.quote && c.indicators.quote[0] && c.indicators.quote[0].volume) || null;
+      var sum = 0, bars = 0;
+      if (Array.isArray(vol)) vol.forEach(function (v) { if (fin(v)) { sum += v; bars++; } });
+      out[sym || (c.meta && c.meta.symbol)] = { sum: sum, bars: bars, last: c.meta && c.meta.regularMarketTime ? c.meta.regularMarketTime * 1000 : 0 };
+    }
+    if (j && j.spark && j.spark.result) j.spark.result.forEach(function (r) { one(r.symbol, r.response && r.response[0]); });
+    else if (j && j.chart && j.chart.result) one(null, j.chart.result[0]);
+    return out;
+  }
+  var NT_DAYS = 90;
+  // rows: summarize rows ; quotes: CACHE.quotes ; vols: { ys: {sum, bars} } ; opts.refreshed: prices were loaded at least once
+  // Returns [{ row, ys, reasons: [{ k: 'noprice'|'status'|'old'|'novol', text }] }]
+  function notTrading(rows, quotes, vols, opts) {
+    opts = opts || {};
+    var now = opts.now || Date.now(), out = [];
+    var LBL = { unlisted: 'Marked unlisted', delisted: 'Marked delisted', suspended: 'Marked suspended' };
+    (rows || []).forEach(function (r) {
+      if (r.type !== 'stock') return;
+      var h = r.h, st = h.status || '';
+      if (st === 'listed') return;
+      var ys = C.yahooSymbol(h.symbol, h.exchange), q = (quotes || {})[ys], src = r.m.priceSource, reasons = [];
+      if (LBL[st]) reasons.push({ k: 'status', text: LBL[st] });
+      var hasQuote = q && fin(q.price);
+      if (!hasQuote && opts.refreshed !== false) {
+        if (src === 'manual') reasons.push({ k: 'noprice', text: 'No price found · value set by you' });
+        else if (src === 'file') reasons.push({ k: 'noprice', text: 'No live price found (statement price only): unlisted / delisted / grey market?' });
+        else reasons.push({ k: 'noprice', text: 'No price found: unlisted / delisted / grey market?' });
+      }
+      if (hasQuote && q.time && q.time < now - NT_DAYS * DAY) reasons.push({ k: 'old', text: 'Last trade ' + C.fmtDate(new Date(q.time)) });
+      var v = (vols || {})[ys];
+      if (hasQuote && v && v.bars > 0 && v.sum === 0) reasons.push({ k: 'novol', text: 'Zero volume for 3 months' });
+      if (reasons.length) out.push({ row: r, ys: ys, reasons: reasons });
+    });
+    return out;
+  }
+  // which held stocks need the 3-month volume check: priced, but no volume today or no trade in the last week
+  function volumeCandidates(rows, quotes, now) {
+    now = now || Date.now();
+    var set = {};
+    (rows || []).forEach(function (r) {
+      if (r.type !== 'stock') return;
+      var ys = C.yahooSymbol(r.h.symbol, r.h.exchange), q = (quotes || {})[ys];
+      if (!q || !fin(q.price)) return;
+      if (!(q.volume > 0) || !q.time || q.time < now - 7 * DAY) set[ys] = 1;
+    });
+    return Object.keys(set);
+  }
+
   var A = {
+    newListings: newListings, parseVolume3m: parseVolume3m, notTrading: notTrading, volumeCandidates: volumeCandidates, NT_DAYS: NT_DAYS,
     parseSparkStats: parseSparkStats, aggregateStocks: aggregateStocks, buildReports: buildReports, portfolioTable: portfolioTable,
     parseNseDate: parseNseDate, nseDateParam: nseDateParam, dividendAmount: dividendAmount, actionType: actionType,
     parseNseActions: parseNseActions, parseNseEvents: parseNseEvents, dedupeEvents: dedupeEvents, dividendIncome: dividendIncome,

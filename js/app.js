@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.7.8';
+  var APP_VERSION = '2.7.9';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -483,7 +483,10 @@
     ['midnight', 'Midnight blue', true, '#0b1426', ['#0b1426', '#4cc9f0', '#4361ee']],
     ['emerald', 'Emerald night', true, '#07150f', ['#07150f', '#34d399', '#10b981']],
     ['dracula', 'Dracula', true, '#1e1f29', ['#1e1f29', '#ff79c6', '#bd93f9']],
-    ['mocha', 'Mocha', true, '#1c1714', ['#1c1714', '#e0a458', '#c97b4a']]
+    ['mocha', 'Mocha', true, '#1c1714', ['#1c1714', '#e0a458', '#c97b4a']],
+    // 2.7.9: light fintech mint (charcoal top, mint-to-teal cards) and dark navy with green accent + orange chips
+    ['mint', 'Mint', false, '#1f2229', ['#f5f7f8', '#3ee0a1', '#16b8a6']],
+    ['navy', 'Midnight', false, '#f3f4f8', ['#f3f4f8', '#13223a', '#1fb07a']]
   ];
   var FX3D = ['neon3d', 'dialglow', 'lav3d'];
   function themeInfo(id) { return THEMES.filter(function (t) { return t[0] === id; })[0] || THEMES[0]; }
@@ -524,6 +527,7 @@
     document.documentElement.classList.toggle('dark', dark);
     document.documentElement.setAttribute('data-theme', ti[2] === null ? (dark ? 'dark' : 'light') : ti[0]);
     document.documentElement.classList.toggle('fx3d', FX3D.indexOf(ti[0]) >= 0);
+    if (document.body) THEMES.forEach(function (t) { document.body.classList.toggle('theme-' + t[0], t[0] === ti[0]); });
     if (Bridge && Bridge.setStatusBar) try { Bridge.setStatusBar(dark); } catch (e) { }
     var meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.appendChild(meta); }
@@ -582,6 +586,7 @@
     var main = $('#main'); main.classList.remove('fade-in'); void main.offsetWidth; main.classList.add('fade-in');
     syncBottomNav();
     render();
+    if (S.settings.sidePanel) renderSidePanel();
   }
 
   // ---------------- shared UI helpers (tables, bars, treemap, heat) ----------------
@@ -595,6 +600,13 @@
     var a = Math.min(1, Math.abs(pct) / (cap || 5)); a = 0.08 + a * 0.32;
     return 'background:' + (pct > 0 ? 'rgba(16,163,94,' : 'rgba(224,56,74,') + a.toFixed(2) + ')';
   }
+  // 2.7.9: folder / person rows tinted by overall return (heat style only): green gain, red loss, min alpha .10, full at ~100%
+  function retTint(pct) {
+    if (dataStyle() !== 'heat' || pct === null || pct === undefined || !isFinite(pct) || !pct) return '';
+    var a = 0.10 + Math.min(1, Math.abs(pct) / 100) * 0.30;
+    return ' style="background:' + (pct > 0 ? 'rgba(16,163,94,' : 'rgba(224,56,74,') + a.toFixed(2) + ')"';
+  }
+  function tintCls(pct) { return dataStyle() === 'heat' && isFinite(pct) && pct ? ' ret-tint' : ''; }
   function fmtPctCell(v, cap) { return '<td class="num" style="' + heatBg(v, cap) + '"><span class="' + cls(v) + '">' + C.fmtPct(v) + '</span></td>'; }
   function money(v) { return C.fmtINR(v, 0); }
   function moneyS(v) { return sgn(v, function (x) { return C.fmtINR(x, 0); }); }
@@ -602,7 +614,7 @@
   function fmtDay(ms) { return ms ? new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—'; }
   function fmtTime(ms) { return ms ? new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '—'; }
   function memberDot(id) { var m = member(id); return '<i class="dot" style="background:' + esc((m && m.color) || '#999') + '"></i>'; }
-  function priceTag(src) { if (src === 'file') return ' <span class="badge" title="Price from the imported statement">STATEMENT PRICE</span>'; return src === 'cost' ? ' <span class="badge warn" title="No price loaded: valued at cost">AT COST</span>' : (src === 'stale' ? ' <span class="badge" title="Latest refresh failed: last known price">LAST KNOWN</span>' : ''); }
+  function priceTag(src) { if (src === 'manual') return ' <span class="badge" title="No market price: value per share set by you">YOUR VALUE</span>'; if (src === 'file') return ' <span class="badge" title="Price from the imported statement">STATEMENT PRICE</span>'; return src === 'cost' ? ' <span class="badge warn" title="No price loaded: valued at cost">AT COST</span>' : (src === 'stale' ? ' <span class="badge" title="Latest refresh failed: last known price">LAST KNOWN</span>' : ''); }
 
   // Sortable table. cols: [{k, label, v(item) -> sort value, td(item) -> '<td>..</td>', hideSm}]
   var TSORT = {};
@@ -813,7 +825,7 @@
       h += '<div class="card"><h3>' + (personFilter ? esc(scopeName()) + ' · folders' : 'Folders / accounts') + '</h3>';
       S.members.filter(function (m) { return inScope(m.id); }).map(function (m) { return { m: m, t: C.summarize(S, ctx(), { memberId: m.id }) }; }).sort(function (a, b) { return b.t.value - a.t.value; }).forEach(function (x) {
         var m = x.m, mt = x.t;
-        h += '<div class="list-item" data-report="' + esc(m.id) + '"><div class="avatar" style="background:' + esc(m.color || '#999') + '">' + esc(initials(m.name)) + '</div>';
+        h += '<div class="list-item' + tintCls(mt.pnlPct) + '" data-report="' + esc(m.id) + '"' + retTint(mt.pnlPct) + '><div class="avatar" style="background:' + esc(m.color || '#999') + '">' + esc(initials(m.name)) + '</div>';
         h += '<div class="grow"><div class="li-title">' + esc(m.name) + '</div><div class="li-sub">' + (personFilter ? '' : esc((person(m.personId) || {}).name || '') + ' · ') + mt.rows.length + ' holdings · <span class="' + cls(mt.dayChange) + '">' + sgn(mt.dayChange, C.fmtShort) + ' today</span>' + (mt.unpriced ? ' · <span class="warn-t">' + mt.unpriced + ' at cost</span>' : '') + '</div>';
         h += '<div class="mini-bar"><i style="width:' + (mt.value / (t.value || 1) * 100).toFixed(1) + '%;background:' + esc(m.color || '#999') + '"></i></div></div>';
         h += '<div class="li-right"><b>' + C.fmtShort(mt.value) + '</b><span class="' + cls(mt.pnl) + '">' + sgn(mt.pnl, C.fmtShort) + ' (' + C.fmtPct(mt.pnlPct) + ')</span></div></div>';
@@ -1075,7 +1087,7 @@
     CACHE.stats = CACHE.stats || {};
     var today = istDayKey();
     var qk = A.periodRefs().qeKey;
-    var syms = stockSymbols().filter(function (s) { var st = CACHE.stats[s]; return force || !st || istDayKey(st.ts) !== today || st.qeKey !== qk; });
+    var syms = stockSymbols().filter(function (s) { var st = CACHE.stats[s]; return force || !st || istDayKey(st.ts) !== today || st.qeKey !== qk || !('firstTrade' in st); });
     if (!syms.length) return Promise.resolve();
     var batches = []; for (var i = 0; i < syms.length; i += 20) batches.push(syms.slice(i, i + 20));
     var done = 0; statsProgress = { done: 0, total: syms.length };
@@ -1085,7 +1097,7 @@
       return pool(list, 2, function (b) {
         return yahoo('/v7/finance/spark?symbols=' + b.map(encodeURIComponent).join(',') + '&range=max&interval=1mo').then(function (t) {
           var m = A.parseSparkStats(t);
-          b.forEach(function (s) { var st = m[s]; if (st) { CACHE.stats[s] = { ts: Date.now(), ath: st.ath, atl: st.atl, athClose: st.athClose, atlClose: st.atlClose, athDate: st.athDate, atlDate: st.atlDate, high52: st.high52, low52: st.low52, yeClose: st.yeClose, qeClose: st.qeClose, yeKey: st.yeKey, qeKey: st.qeKey }; } });
+          b.forEach(function (s) { var st = m[s]; if (st) { CACHE.stats[s] = { ts: Date.now(), ath: st.ath, atl: st.atl, athClose: st.athClose, atlClose: st.atlClose, athDate: st.athDate, atlDate: st.atlDate, high52: st.high52, low52: st.low52, yeClose: st.yeClose, qeClose: st.qeClose, yeKey: st.yeKey, qeKey: st.qeKey, firstTrade: st.firstTrade || 0, listClose: st.listClose, m1Close: st.m1Close }; } });
           done += b.length; statsProgress.done = Math.min(done, syms.length); upd();
         }, function () { failed.push(b); });
       }).then(function () { return failed; });
@@ -1203,7 +1215,7 @@
 
   // ---------------- reports tab ----------------
   var rpSec = 'summary';
-  var RP_SECTIONS = [['summary', 'Portfolios'], ['heatmaps', 'Heatmaps'], ['movers', 'Gainers / losers'], ['volume', 'Volume'], ['dayrange', 'Day high / low'], ['w52', '52-week'], ['ath', 'All-time high / low'], ['nonperf', 'Non-performers'], ['biggest', 'Biggest holdings'], ['events', 'Events & dividends'], ['share', 'Shareholding'], ['insights', 'Insights']];
+  var RP_SECTIONS = [['summary', 'Portfolios'], ['heatmaps', 'Heatmaps'], ['movers', 'Gainers / losers'], ['volume', 'Volume'], ['dayrange', 'Day high / low'], ['w52', '52-week'], ['ath', 'All-time high / low'], ['nonperf', 'Non-performers'], ['biggest', 'Biggest holdings'], ['events', 'Events & dividends'], ['share', 'Shareholding'], ['newlist', '🆕 New listings'], ['nottrading', '💤 Not trading'], ['insights', 'Insights']];
   function stockCols(extra, base) {
     var cols = [{ k: 'sym', label: 'Stock', v: function (a) { return a.label || a.symbol; }, td: stockNameTd },
       { k: 'ltp', label: 'Price', num: 1, v: function (a) { return a.price; }, td: function (a) { return '<td class="num">' + (a.hasPrice ? C.fmtINR(a.price) + '<small>' + srcTag(CACHE.quotes[a.ys]) + '</small>' : '—') + '</td>'; } },
@@ -1292,6 +1304,8 @@
       body += '<div class="card"><h3>Allocation by stock</h3><div class="donut-wrap"><canvas id="dStock"></canvas>' + legend(stockAlloc(R.stocks, 10)) + '</div></div></div>';
     } else if (sec === 'events') body = eventsSection(t);
     else if (sec === 'share') body = shareSection(t, R);
+    else if (sec === 'newlist') body = newListingsCard(R);
+    else if (sec === 'nottrading') body = notTradingCard(t);
     else if (sec === 'insights') {
       var ins = A.insights(S, ctxFull(), Object.assign(scopeOpts(), { events: evList(), dividends: divIncome() }));
       body = '<div class="card wide"><h3>Insights <span class="badge">rule-based · not investment advice</span></h3>' + (ins.length ? ins.map(insightHtml).join('') : '<div class="muted">No flags right now.</div>') + '</div>';
@@ -1308,8 +1322,147 @@
     var shb = $('#shLoad', el); if (shb) shb.onclick = function () { loadShareholdingTop(30); renderReports(el); };
     var evb = $('#evReload', el); if (evb) evb.onclick = function () { ensureEvents(true); toast('Reloading NSE events…'); };
     bindTables(el, rr);
+    $$('[data-act="ntopen"]', el).forEach(function (n) { n.onclick = function () { openNotTrading(); }; });
     if ($('#rpTmap', el)) drawTreemap($('#rpTmap', el), treemapItems(t.rows, 150));
     ensureStats(); ensureEvents(); if (sec === 'heatmaps') loadIndices();
+    if (sec === 'nottrading') ensureVol();
+  }
+
+  // ================= 2.7.9: new listings report =================
+  function newListingsCard(R) {
+    var list = A.newListings(R.stocks, CACHE.stats || {});
+    var loading = statsProgress || R.stocks.some(function (a) { var st = (CACHE.stats || {})[a.ys]; return !st || !('firstTrade' in st); });
+    var cols = [{ k: 'sym', label: 'Stock', v: function (a) { return a.label || a.symbol; }, td: stockNameTd },
+      { k: 'ld', label: 'Listed on', v: function (a) { return a.listedOn; }, td: function (a) { return '<td>' + fmtDay(a.listedOn) + '</td>'; } },
+      { k: 'lp', label: 'Listing price <small>(first month close)</small>', num: 1, hideSm: 1, v: function (a) { return a.listPrice; }, td: function (a) { return '<td class="num">' + (a.listPrice > 0 ? C.fmtNum(a.listPrice) : '—') + '</td>'; } },
+      { k: 'cp', label: 'Current price', num: 1, v: function (a) { return a.price; }, td: function (a) { return '<td class="num">' + C.fmtNum(a.price) + '</td>'; } },
+      { k: 'm1', label: '1-month %', num: 1, hideSm: 1, v: function (a) { return a.m1Ret; }, td: function (a) { return fmtPctCell(a.m1Ret, 20); } },
+      { k: 'sl', label: 'Since listing %', num: 1, v: function (a) { return a.sinceList; }, td: function (a) { return fmtPctCell(a.sinceList, 60); } },
+      { k: 'yr', label: 'Your return %', num: 1, v: function (a) { return a.yourRet; }, td: function (a) { return fmtPctCell(a.yourRet, 60); } }];
+    return '<div class="card wide"><h3>🆕 New listings in your portfolio <span class="muted small">last 12 months · ' + list.length + '</span></h3>' +
+      tableHtml('newl', cols, list, { sort: 'ld', rowAttr: symAttr, empty: loading ? 'Loading listing dates…' : 'None of your stocks listed in the last 12 months' }) +
+      '<p class="hint">Listed on = first trade date on Yahoo Finance. Listing price is the <b>first month\'s closing price</b> (approximate: the actual issue / listing-day price can differ). 1-month % compares today\'s price with the previous monthly close. Your return % is against your average buy price. A stock that changed its symbol (merger, demerger, re-listing) can show a recent first trade date.</p></div>';
+  }
+
+  // ================= 2.7.9: "Not trading" virtual folder =================
+  // Held stocks with no price ever found, no trade for 90 days, or zero volume over 3 months. A virtual view: data stays in its folder
+  // unless the user moves it to a real "Not trading" sub-folder.
+  var volJob = null, VOL_TTL = 7 * 86400000;
+  function ensureVol(force) {
+    if (volJob) return volJob;
+    CACHE.vol3m = CACHE.vol3m || {};
+    var syms = A.volumeCandidates(C.summarize(S, ctx(), {}).rows, CACHE.quotes).filter(function (sy) { var v = CACHE.vol3m[sy]; return force || !v || Date.now() - v.ts > VOL_TTL; });
+    if (!syms.length) return Promise.resolve();
+    var batches = [], need = []; for (var i = 0; i < syms.length; i += 20) batches.push(syms.slice(i, i + 20));
+    function put(sy, v) { CACHE.vol3m[sy] = { ts: Date.now(), sum: v.sum, bars: v.bars }; }
+    volJob = pool(batches, 2, function (b) {
+      return yahoo('/v7/finance/spark?symbols=' + b.map(encodeURIComponent).join(',') + '&range=3mo&interval=1d').then(function (t) {
+        var m = A.parseVolume3m(t);
+        b.forEach(function (sy) { var v = m[sy]; if (v && v.bars > 0) put(sy, v); else need.push(sy); });
+      }, function () { need = need.concat(b); });
+    }).then(function () {
+      // spark gave no volume: weekly chart per symbol (at most 40 per run; the rest next time)
+      return pool(need.slice(0, 40), 2, function (sy) {
+        return yahoo('/v8/finance/chart/' + encodeURIComponent(sy) + '?range=3mo&interval=1wk').then(function (t) { var m = A.parseVolume3m(t), k = Object.keys(m)[0]; if (k) put(sy, m[k]); });
+      });
+    }).then(function () {
+      volJob = null; saveCache();
+      if (tab === 'reports') render(true); else refreshSheets();
+      renderDrawerScope();
+    }, function () { volJob = null; });
+    return volJob;
+  }
+  function isNtFolder(m) { return !!m && (m.notTrading || /^not trading$/i.test(folderLabel(m))); }
+  function notTradingList(opts) {
+    var rows = C.summarize(S, ctx(), opts || {}).rows;
+    return A.notTrading(rows, CACHE.quotes, CACHE.vol3m || {}, { refreshed: !!CACHE.lastRefresh });
+  }
+  function ntQty(r) { return C.fmtNum(r.h.qty, 4) + (r.h.position === 'short' ? ' sh short' : ' sh'); }
+  function notTradingCard(t) {
+    var list = A.notTrading(t.rows, CACHE.quotes, CACHE.vol3m || {}, { refreshed: !!CACHE.lastRefresh });
+    var tv = list.reduce(function (sm, x) { return sm + (x.row.value || 0); }, 0);
+    var cols = [{ k: 'n', label: 'Stock', v: function (x) { return C.stockLabel(x.row.h); }, td: function (x) { return '<td class="nm"><b>' + esc(C.stockLabel(x.row.h)) + '</b>' + priceTag(x.row.m.priceSource) + '<small>' + esc(folderPathOf(x.row.memberId)) + '</small></td>'; } },
+      { k: 'q', label: 'Qty', num: 1, hideSm: 1, v: function (x) { return +x.row.h.qty || 0; }, td: function (x) { return '<td class="num">' + C.fmtNum(x.row.h.qty, 4) + '</td>'; } },
+      { k: 'v', label: 'Counted at', num: 1, v: function (x) { return x.row.value; }, td: function (x) { return '<td class="num">' + money(x.row.value) + '</td>'; } },
+      { k: 'r', label: 'Reason', v: function (x) { return x.reasons[0].k; }, td: function (x) { return '<td class="nt-why">' + x.reasons.map(function (z) { return esc(z.text); }).join('<br>') + '</td>'; } }];
+    return '<div class="card wide"><div class="row between wrap gap"><h3 style="margin:0">💤 Not trading <span class="muted small">' + list.length + ' holding' + (list.length === 1 ? '' : 's') + ' · counted at ' + C.fmtShort(tv) + '</span></h3><button type="button" class="btn sm" data-act="ntopen">Open list · move / set value</button></div>' +
+      (CACHE.lastRefresh ? '' : '<p class="hint warn-t">Prices have not loaded yet: refresh first, or every stock looks unpriced.</p>') +
+      tableHtml('ntr', cols, list, { sort: 'v', rowAttr: function (x) { return ' data-id="' + esc(x.row.id) + '"'; }, empty: 'Every held stock has a recent price and volume' }) +
+      '<p class="hint">A virtual folder: these stay in their own folders. Collected automatically when no price was ever found (unlisted, delisted, grey market or a wrong symbol), the last trade is older than ' + A.NT_DAYS + ' days, or Yahoo shows zero volume over the last 3 months (checked weekly, only for stocks without volume today)' + (volJob ? ' · checking volumes…' : '') + '. Set a stock to “Listed” in its edit form to keep it out of here.</p></div>';
+  }
+  function folderPathOf(mid) { var m = member(mid); return m ? folderPath(m) : 'No folder'; }
+  function openNotTrading() {
+    var sel = {};
+    openSheet('💤 Not trading', function (body, entry) {
+      function draw() {
+        var list = notTradingList({}).sort(function (a, b) { return (b.row.value || 0) - (a.row.value || 0); });
+        var tv = list.reduce(function (sm, x) { return sm + (x.row.value || 0); }, 0);
+        var movable = list.filter(function (x) { return !isNtFolder(member(x.row.memberId)); });
+        var nSel = movable.filter(function (x) { return sel[x.row.id]; }).length;
+        var x = '<p class="hint" style="margin-top:0">Held stocks with no price found, no trade for ' + A.NT_DAYS + ' days, or zero volume for 3 months: ' + list.length + ' · counted in net worth at ' + C.fmtINR(tv, 0) + '. This list is virtual: nothing moves unless you choose to.' + (volJob ? ' Checking 3-month volumes…' : '') + '</p>';
+        if (!CACHE.lastRefresh) x += '<p class="hint warn-t">Prices have not loaded yet: tap ⟳ first.</p>';
+        if (!list.length) x += '<div class="empty"><div class="em">✅</div>Every held stock has a recent price and volume.</div>';
+        else {
+          x += (movable.length ? '<label class="row check-row mh-all"><input type="checkbox" id="nt_all"' + (nSel && nSel === movable.length ? ' checked' : '') + '> <span><b>Select all</b> <small class="muted">' + movable.length + ' not yet in a “Not trading” sub-folder</small></span></label>' : '') + '<div class="mh-list">';
+          x += list.map(function (it) {
+            var r = it.row, inNt = isNtFolder(member(r.memberId)), canVal = !(CACHE.quotes[it.ys] && isFinite(CACHE.quotes[it.ys].price));
+            return '<div class="mh-row nt-row">' + (inNt ? '<span class="nt-in" title="Already in a Not trading sub-folder">📁</span>' : '<input type="checkbox" data-nt="' + esc(r.id) + '"' + (sel[r.id] ? ' checked' : '') + '>') +
+              '<span class="grow"><b>' + esc(C.stockLabel(r.h)) + '</b>' + priceTag(r.m.priceSource) + '<small>' + esc(folderPathOf(r.memberId)) + ' · ' + ntQty(r) + '</small><small class="nt-why">' + it.reasons.map(function (z) { return esc(z.text); }).join(' · ') + '</small>' +
+              '<span class="row gap nt-btns"><button type="button" class="btn sm ghost" data-ntopen="' + esc(r.id) + '">Open</button>' + (canVal ? '<button type="button" class="btn sm ghost" data-ntval="' + esc(r.id) + '">' + (+r.h.manualPrice > 0 ? 'Change value' : 'Set value') + '</button>' : '') + '</span></span>' +
+              '<span class="num">' + C.fmtShort(r.value) + '</span></div>';
+          }).join('') + '</div>';
+          if (movable.length) x += '<div class="sticky-save row"><button class="btn grow" id="nt_go" type="button"' + (nSel ? '' : ' disabled') + '>Move ' + nSel + ' to a “Not trading” sub-folder</button></div><p class="hint">Each goes to a sub-folder named “Not trading” under the same person (created if needed). Values still count in net worth. An undo copy is kept. Note: a later statement import into the old sub-folder may add a moved stock back there.</p>';
+        }
+        body.innerHTML = x;
+        var all = $('#nt_all', body); if (all) all.onchange = function () { var on = this.checked; movable.forEach(function (z) { sel[z.row.id] = on; }); draw(); };
+        $$('[data-nt]', body).forEach(function (c) { c.onchange = function () { sel[c.getAttribute('data-nt')] = c.checked; draw(); }; });
+        $$('[data-ntopen]', body).forEach(function (b) { b.onclick = function () { openHolding(b.getAttribute('data-ntopen')); }; });
+        $$('[data-ntval]', body).forEach(function (b) { b.onclick = function () { openManualValue(b.getAttribute('data-ntval')); }; });
+        var go = $('#nt_go', body); if (go) go.onclick = function () {
+          var ids = movable.filter(function (z) { return sel[z.row.id]; }).map(function (z) { return z.row.id; }); if (!ids.length) return;
+          var res = { n: 0, skipped: 0 };
+          sel = {};
+          doChange('Move ' + ids.length + ' to Not trading', function () { res = opMoveToNotTrading(ids); }, ids.length + ' moved to “Not trading” sub-folders');
+          if (res.skipped) toast(res.skipped + ' skipped: their folder is not under a main name');
+        };
+      }
+      entry.refresh = draw; draw();
+      ensureVol();
+    }, '', { size: 'form' });
+  }
+  function opMoveToNotTrading(ids) {
+    var n = 0, skipped = 0;
+    ids.forEach(function (id) {
+      var h = S.holdings.filter(function (x) { return x.id === id; })[0]; if (!h) return;
+      var m = member(h.memberId), p = m && person(m.personId);
+      if (!p) { skipped++; return; }
+      if (isNtFolder(m)) return;
+      var tgt = personFolders(p.id).filter(isNtFolder)[0];
+      if (!tgt) {
+        var used = {}; S.members.forEach(function (o) { used[o.color] = 1; });
+        tgt = { id: C.uid(), name: p.name + ' · Not trading', relation: p.relation || '', color: Charts.PALETTE.filter(function (c) { return !used[c]; })[0] || '#95a5a6', personId: p.id, kind: 'demat', broker: '', fromName: p.name, notTrading: true };
+        S.members.push(tgt);
+      }
+      h.ntFrom = h.memberId; h.memberId = tgt.id; n++;
+    });
+    return { n: n, skipped: skipped };
+  }
+  // value per share for a stock with no market price (stored as h.manualPrice; a live price always wins)
+  function openManualValue(hid) {
+    var h = S.holdings.filter(function (x) { return x.id === hid; })[0]; if (!h) return;
+    openSheet('Set value · ' + C.stockLabel(h), function (body) {
+      var x = '<p class="hint" style="margin-top:0">No market price is found for this stock, so it is counted at ' + (+h.lastPrice > 0 ? 'the statement price' : 'cost') + '. Enter what one share is worth (e.g. a grey-market or last deal price; 0 to write it off is not allowed, use a tiny value like 0.01).</p>';
+      x += fld('Value per share (₹)', inp('mv_p', h.manualPrice || '', 'number', 'inputmode="decimal" step="any" min="0"'));
+      x += '<div class="preview-box" id="mv_prev"></div><br><button class="btn block" id="mv_save" type="button">Save</button>' + (+h.manualPrice > 0 ? '<br><br><button class="btn ghost block" id="mv_clr" type="button">Remove my value</button>' : '');
+      body.innerHTML = x;
+      var pv = function () { var v = +$('#mv_p', body).value; $('#mv_prev', body).innerHTML = v > 0 ? C.fmtNum(h.qty, 4) + ' × ' + C.fmtINR(v) + ' = <b>' + C.fmtINR(v * (+h.qty || 0), 0) + '</b>' : ''; };
+      $('#mv_p', body).oninput = pv; pv();
+      $('#mv_save', body).onclick = function () {
+        var v = +$('#mv_p', body).value; if (!(v > 0)) return toast('Enter a value above 0');
+        closeTop(); doChange('Set value of ' + C.stockLabel(h), function () { h.manualPrice = v; }, C.stockLabel(h) + ' now counted at ' + C.fmtINR(v) + ' a share');
+      };
+      var clr = $('#mv_clr', body); if (clr) clr.onclick = function () { closeTop(); doChange('Remove value of ' + C.stockLabel(h), function () { delete h.manualPrice; }, 'Value removed'); };
+    }, '', { size: 'form' });
   }
   function stockAlloc(list, n) {
     var s = list.slice().sort(function (a, b) { return b.value - a.value; }), out = s.slice(0, n).map(function (a, i) { return { label: a.label || a.symbol, value: a.value, color: Charts.PALETTE[i % Charts.PALETTE.length] }; });
@@ -1421,7 +1574,7 @@
     else right = '<b>' + C.fmtINR(r.type === 'stock' && r.h.position === 'short' ? r.m.marketValue : r.value, 0) + '</b><span class="' + cls(r.pnl) + '">' + sgn(r.pnl, function (v) { return C.fmtINR(v, 0); }) + ' (' + C.fmtPct(r.pnlPct) + ')</span>';
     var badge = r.type === 'stock' && r.h.position === 'short' ? ' <span class="badge short">SHORT</span>' : '';
     if (r.type === 'stock') badge += priceTag(r.m.priceSource);
-    var day = (r.type === 'stock' || r.type === 'mf') && r.m.hasPrice && r.m.priceSource !== 'file' && mode !== 'day' ? ' · <span class="' + cls(r.dayChange) + '">' + C.fmtPct(r.dayChangePct) + ' today</span>' : '';
+    var day = (r.type === 'stock' || r.type === 'mf') && r.m.hasPrice && r.m.priceSource !== 'file' && r.m.priceSource !== 'manual' && mode !== 'day' ? ' · <span class="' + cls(r.dayChange) + '">' + C.fmtPct(r.dayChangePct) + ' today</span>' : '';
     var price = r.type === 'stock' && r.m.hasPrice ? ' · ' + C.fmtINR(r.m.price) + ' ' + srcTag(CACHE.quotes[C.yahooSymbol(r.h.symbol, r.h.exchange)]) : (r.type === 'mf' && r.m.hasPrice ? ' · NAV ' + C.fmtNum(r.m.price, 4) : '');
     return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="avatar" style="background:' + (CLASS_COLOR[r.cls] || '#999') + '22;font-size:18px">' + icon + '</div>' +
       '<div class="grow"><div class="li-title">' + esc(r.name) + badge + '</div><div class="li-sub">' + esc(memberFilter ? '' : r.member + ' · ') + esc(r.sub) + (r.h.source && r.h.source !== 'Manual' ? ' · ' + esc(r.h.source) : '') + '</div>' + (price || day ? '<div class="li-sub">' + price.replace(/^ · /, '') + day + '</div>' : '') + '</div>' +
@@ -2171,11 +2324,14 @@
   function fld(label, inner) { return '<div class="field"><label>' + label + '</label>' + inner + '</div>'; }
   function inp(id, val, type, extra) { return '<input id="' + id + '" type="' + (type || 'text') + '" value="' + esc(val === undefined || val === null ? '' : val) + '" ' + (extra || '') + '>'; }
 
-  function openForm(type, h) {
-    var isNew = !h;
+  // fopts (2.7.9): { isNew: true } opens a prefilled draft as a new holding (e.g. the renewed FD), { title }
+  function openForm(type, h, fopts) {
+    fopts = fopts || {};
+    var isNew = !h || !!fopts.isNew;
     h = h ? JSON.parse(JSON.stringify(h)) : { id: C.uid(), type: type, memberId: defaultFolderId(), source: 'Manual' };
+    var prevFdStatus = h.fdStatus || '';
     var titles = { stock: 'stock', mf: 'mutual fund', fd: 'fixed deposit', other: 'investment' };
-    openSheet((isNew ? 'Add ' : 'Edit ') + titles[type], function (body) {
+    openSheet(fopts.title || ((isNew ? 'Add ' : 'Edit ') + titles[type]), function (body) {
       var x = fld('Folder (person · account)', '<select id="f_member">' + memberOptions(h.memberId) + '</select>');
       if (type === 'stock') {
         x += fld('Search company (NSE/BSE)', inp('f_search', '', 'search', 'placeholder="e.g. Reliance, TCS, HDFC Bank" autocomplete="off"') + '<div id="f_results"></div>');
@@ -2201,6 +2357,14 @@
         x += '<div class="grid2">' + fld('Maturity date (fills tenure)', inp('f_mdate', h.startDate ? (function () { var md = C.fdValue(h).maturityDate; return md ? isoDay(md) : ''; })() : '', 'date')) + fld('Maturity amount on receipt (₹)', inp('f_mamt', h.maturityAmount, 'number', 'inputmode="decimal" step="any" placeholder="optional"')) + '</div>';
         x += '<div class="grid2">' + fld('FD / receipt number', inp('f_fdno', h.fdNo, 'text', 'autocapitalize="characters"')) + fld('Notes', inp('f_notes', h.notes)) + '</div>';
         x += '<div class="grid2">' + fld('Nominee', inp('f_nominee', h.nominee || '', 'text', 'autocapitalize="words" placeholder="blank if none"')) + '</div>';
+        if (!isNew) {
+          // 2.7.9: a matured FD that was paid out or renewed stops counting in net worth
+          var fdMd = C.fdValue(h).maturityDate;
+          x += '<div class="grid2">' + fld('Status', '<select id="f_fdst">' + [['', 'Active'], ['closed', 'Closed (paid out)'], ['renewed', 'Renewed']].map(function (o) { return '<option value="' + o[0] + '"' + ((h.fdStatus || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>') +
+            fld('Closed / renewed on', inp('f_cdate', h.closedDate || (fdMd ? isoDay(fdMd) : ''), 'date')) + '</div>';
+          x += '<p class="hint" style="margin-top:-6px">Closed and renewed FDs are kept on the FDs screen under “Closed / renewed” but no longer count in net worth or any total.</p>';
+        }
+        if (h.renewedFrom) x += '<p class="hint">Renewal of an earlier FD: principal = its maturity value, start = its maturity date. Check the new rate and tenure.</p>';
         x += '<div class="row between toggle-row"><div><b>Maturity reminder</b><div class="hint">Dashboard alert' + ' and notification before it matures</div></div><label class="switch"><input type="checkbox" id="f_rem"' + (h.remind !== false ? ' checked' : '') + '><span></span></label></div>';
         if (!isNew) x += '<div class="row"><button type="button" class="btn ghost sm grow" id="fd_gcal">📅 Google Calendar</button><button type="button" class="btn ghost sm grow" id="fd_ics">📅 Calendar file (.ics)</button></div>';
         x += '<div class="preview-box" id="f_prev"></div><br>';
@@ -2292,6 +2456,11 @@
           if (!(h.principal > 0) && h.rate > 0 && h.maturityAmount > 0 && (h.tenureMonths || h.tenureDays)) h.principal = Math.round(h.maturityAmount / C.fdAmountAt(1, h.rate, h.tenureMonths / 12 + h.tenureDays / 365, h.compounding || 'quarterly'));
           if (!h.compounding) h.compounding = 'quarterly';
           if (!(h.principal > 0) || !(h.tenureMonths || h.tenureDays)) return toast('Principal and tenure (or maturity date) are required');
+          if ($('#f_fdst', body)) {
+            var fst = g('f_fdst');
+            if (fst) { h.fdStatus = fst; h.closedDate = g('f_cdate') || h.closedDate || (function () { var md = C.fdValue(h).maturityDate; return md ? isoDay(md) : C.isoDate(new Date()); })(); }
+            else { delete h.fdStatus; delete h.closedDate; }
+          }
         } else {
           h.subtype = g('f_sub'); h.name = g('f_name'); h.invested = +g('f_inv') || 0; h.currentValue = g('f_cur') === '' ? '' : +g('f_cur'); h.date = g('f_date'); h.qty = g('f_qty') === '' ? '' : +g('f_qty'); h.notes = g('f_notes');
           if (!h.name && !h.invested) return toast('Add a name and amount');
@@ -2304,6 +2473,8 @@
         render(true);
         if (type === 'stock' || type === 'mf') refreshAll();
         if (type === 'fd') saveFdDocs(h, scanSt.files).then(function () { notifyDueFds(); });
+        if (type === 'fd' && h.renewedFrom) { var oldFd = S.holdings.filter(function (o) { return o.id === h.renewedFrom; })[0]; if (oldFd && isNew) { oldFd.renewedTo = h.id; if (!C.fdInactive(oldFd)) { oldFd.fdStatus = 'renewed'; oldFd.closedDate = h.startDate; } save(); render(true); } }
+        if (type === 'fd' && h.fdStatus === 'renewed' && prevFdStatus !== 'renewed' && !h.renewedTo && !isNew) confirmBox('Add the renewed FD now? (same bank and folder, principal = maturity value)', function () { openRenewedFd(h.id); });
       };
       if ($('#f_del', body)) $('#f_del', body).onclick = function () { deleteHolding(h); };
     }, '', { size: 'form' });
@@ -2670,6 +2841,9 @@
       ['family', '👪', 'Persons & folders', (S.persons || []).length + ' persons · ' + S.members.length + ' folders'],
       ['manage', '👥', 'Manage profiles', 'Add, delete, move or reorder main names and sub-folders'],
       ['check', '🩺', 'Check accounts', 'Every sub-folder with broker, holdings and issues'],
+      ['nottrading', '💤', 'Not trading', 'Held stocks with no price, no trade for ' + A.NT_DAYS + ' days or zero volume · move them to a sub-folder'],
+      ['newlist', '🆕', 'New listings', 'Stocks you hold that listed in the last 12 months'],
+      ['sidepanel', '📌', 'Side panel (shortcuts)', S.settings.sidePanel ? 'On · ' + spItems().filter(Boolean).length + ' of 5 slots used' : 'Off · 5 quick shortcuts on the side of the screen'],
       ['brokers', '🏦', 'Brokers, banks & accounts', 'Fix which broker / bank each account is with · add new ones'],
       ['prices', '⚡', 'Live prices & data sources', S.settings.liveExchange ? 'NSE / BSE first, Yahoo fallback' : 'Yahoo only (~15 min delayed)'],
       ['security', '🔒', 'Security, PIN & fingerprint', S.settings.pin ? 'PIN on' + (window.Secure && Secure.bio.enrolled() ? ' · fingerprint / Face ID on' : '') + (S.settings.lockOnOpen ? ' · locks when opened' : ' · required for profiles') : 'No PIN set'],
@@ -2681,18 +2855,26 @@
       ['install', '⬇', 'Install app', isStandalone() ? 'Installed' : 'Phone home screen or PC app'],
       ['about', 'ℹ️', 'About', 'Dugar Portfolio ' + APP_VERSION]
     ];
-    var x = '<div class="card menu-list">' + rows.map(function (r) {
-      return '<button type="button" class="menu-row" data-set="' + r[0] + '"><span class="mr-ic">' + r[1] + '</span><span class="grow"><b>' + esc(r[2]) + '</b><small>' + esc(r[3]) + '</small></span><span class="muted">›</span></button>';
+    var x = '<div class="card set-themes"><div class="row between"><h3 style="margin:0">🎨 Themes</h3><button type="button" class="btn sm ghost" id="setThMore">More…</button></div><div class="mt">' + themesPickerHtml() + '</div></div>';
+    x += '<div class="card menu-list">' + rows.map(function (r) {
+      var pd = SET_DEST[r[0]];
+      return '<button type="button" class="menu-row" data-set="' + r[0] + '"><span class="mr-ic">' + r[1] + '</span><span class="grow"><b>' + esc(r[2]) + '</b><small>' + esc(r[3]) + '</small></span>' + (pd ? pinHtml(pd) : '') + '<span class="muted">›</span></button>';
     }).join('') + '</div>';
     x += '<div class="card hint">🔒 All portfolio data, profiles and documents are stored only in this browser on this device. Nothing is uploaded unless you turn on Dropbox backup (encrypted on this device first, into your own private app folder). API keys are encrypted here and sent only to the provider / relay you set for them.</div>';
     x += '<button class="btn danger block" id="wipe">Delete all data on this device</button>';
     el.innerHTML = x;
+    bindPins(el);
+    bindThemesPicker(el, function () { render(true); });
+    $('#setThMore', el).onclick = function () { openAppearance(); };
     $$('[data-set]', el).forEach(function (b) {
       b.onclick = function () {
         var k = b.getAttribute('data-set');
         if (k === 'family') setTab('family');
         else if (k === 'manage') openManageProfiles();
         else if (k === 'check') openAccountsCheck();
+        else if (k === 'nottrading') openNotTrading();
+        else if (k === 'newlist') goDest('act:newlist');
+        else if (k === 'sidepanel') openSidePanelSettings();
         else if (k === 'prices') openPriceSettings();
         else if (k === 'brokers') openBrokers();
         else if (k === 'security') openSecurity();
@@ -2724,16 +2906,18 @@
         x += '<div class="field"><label>Colour theme</label><div class="theme-grid" id="themeSeg">' + THEMES.map(function (t) {
           var sw = t[4];
           return '<button type="button" data-v="' + t[0] + '" class="theme-opt' + (cur === t[0] ? ' on' : '') + '"><span class="th-prev" style="background:' + sw[0] + '"><i style="background:linear-gradient(135deg,' + sw[1] + ',' + sw[2] + ')"></i></span><span>' + esc(t[1]) + '</span></button>';
-        }).join('') + '</div><div class="hint">New in 2.7: <b>Neon 3D Dark</b>, <b>Dial Glow</b> and <b>Lavender 3D</b> — soft 3D cards with depth, glowing rings for allocation %, gradient charts, on every screen. 2.6: Neon pulse, Midnight dial, Violet night, Soft indigo. “Classic” keeps the original look (light or dark with your phone). Saved on this device.</div></div>';
+        }).join('') + '</div><div class="hint">New in 2.7.9: <b>Mint</b> (light, mint-to-teal cards, charcoal top bar) and <b>Midnight</b> (navy side menu and panels, green cards, orange chips); also in Menu › Themes. 2.7: <b>Neon 3D Dark</b>, <b>Dial Glow</b> and <b>Lavender 3D</b> — soft 3D cards with depth, glowing rings for allocation %, gradient charts, on every screen. 2.6: Neon pulse, Midnight dial, Violet night, Soft indigo. “Classic” keeps the original look (light or dark with your phone). Saved on this device.</div></div>';
         x += '<div class="field"><label>Back button</label><div class="card soft yn-note">🚪 Back closes popups and returns to the previous screen. On the Home dashboard it always asks <b>“Exit Dugar Portfolio?”</b> with <b>Yes</b> / <b>No</b> (also in the installed app). Menu › Exit app asks the same.</div></div>';
         var ds = S.settings.dataStyle === 'column' ? 'column' : 'heat';
         x += '<div class="field"><label>Data style (whole app)</label><div class="style-pick" id="dsSeg"><button type="button" data-v="heat" class="opt-card ds-opt' + (ds === 'heat' ? ' on' : '') + '"><span class="ds-prev ds-heat"><i></i><i></i><i></i><i></i><i></i></span><b>🔥 Heat</b><small>Heatmap tiles and cells coloured by % change</small></button><button type="button" data-v="column" class="opt-card ds-opt' + (ds === 'column' ? ' on' : '') + '"><span class="ds-prev ds-col"><i></i><i></i><i></i><i></i><i></i></span><b>📊 Column</b><small>Column / bar charts and plain columnar tables</small></button></div><div class="hint">Every screen follows this: dashboard, holdings, stocks, sectors, indices, advances / declines, family, and single person or folder views. A toggle on a screen changes only that screen until you reopen the app.</div></div>';
+        x += '<div class="row between toggle-row"><div><b>Show side panel</b><div class="hint">5 shortcuts on the right edge (Menu › Side panel to fill the slots)</div></div><label class="switch"><input type="checkbox" id="spOn2"' + (S.settings.sidePanel ? ' checked' : '') + '><span></span></label></div>';
         x += '<div class="row between toggle-row"><div><b>Auto-refresh prices</b><div class="hint">' + (WEB ? 'Every 5 min' : 'Every 60 s') + ' during NSE hours (9:15–15:30 IST, Mon–Fri)</div></div><label class="switch"><input type="checkbox" id="autoRf"' + (S.settings.autoRefresh ? ' checked' : '') + '><span></span></label></div>';
         body.innerHTML = x;
         $$('#themeSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.theme = b.getAttribute('data-v'); save(); applyTheme(); draw(); }; });
         $$('#layoutSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.layout = b.getAttribute('data-v'); save(); applyLayout(); draw(); render(true); toast(layoutInfo(S.settings.layout)[1] + ' layout'); }; });
         $$('#dsSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.dataStyle = b.getAttribute('data-v'); styleOverride = {}; save(); applyDataStyle(); draw(); render(true); toast((S.settings.dataStyle === 'column' ? 'Column' : 'Heat') + ' style everywhere'); }; });
         $('#autoRf', body).onchange = function () { S.settings.autoRefresh = this.checked; save(); };
+        $('#spOn2', body).onchange = function () { S.settings.sidePanel = this.checked; save(); renderSidePanel(); };
       }
       draw();
     }, '', { size: 'form' });
@@ -3325,7 +3509,7 @@
     var x = '<div class="ds-top"><div class="ds-label">Viewing</div><button type="button" class="ds-edit' + (drawerEdit ? ' on' : '') + '" id="dsEdit" aria-pressed="' + drawerEdit + '">' + (drawerEdit ? '✓ Done' : '✎ Edit') + '</button></div>';
     x += '<div class="ds-chips"><button type="button" class="ds-chip' + (!isScoped() && !clsFilter ? ' on' : '') + '" data-scope="" data-cls="">👪 Whole family</button></div>';
     var nIss = issueCount();
-    x += '<div class="ds-tools"><button type="button" class="ds-tool" id="dsCheck">🩺 Check accounts' + (nIss ? ' <b>' + nIss + '</b>' : '') + '</button><button type="button" class="ds-tool" id="dsManage">👥 Manage profiles</button></div>';
+    x += '<div class="ds-tools"><button type="button" class="ds-tool" id="dsCheck">🩺 Check accounts' + (nIss ? ' <b>' + nIss + '</b>' : '') + '</button><button type="button" class="ds-tool" id="dsManage">👥 Manage profiles</button>' + (function () { var nNt = 0; try { nNt = notTradingList({}).length; } catch (e) { } return '<button type="button" class="ds-tool" id="dsNotTrading">💤 Not trading' + (nNt ? ' <b>' + nNt + '</b>' : '') + '</button>'; })() + '<button type="button" class="ds-tool" id="dsThemes">🎨 Themes</button></div>';
     if (sugg) x += '<button type="button" class="ds-org" id="dsOrg">✨ Organise into main names <b>' + sugg + '</b></button>';
     if (drawerEdit) x += '<div class="ds-hint">Tap ✎ to rename, add a sub-folder, move under a main name or change the order. Long-press works too.</div>';
     DS_SECS.forEach(function (sec) {
@@ -3384,6 +3568,8 @@
     if ($('#dsOrg', box)) $('#dsOrg', box).onclick = function () { openOrganise(); };
     $('#dsCheck', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openAccountsCheck(); };
     $('#dsManage', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openManageProfiles(); };
+    $('#dsNotTrading', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openNotTrading(); };
+    $('#dsThemes', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openThemes(); };
     if ($('#dsOrph', box)) $('#dsOrph', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openAccountsCheck(); };
     $$('[data-bare]', box).forEach(function (b) { b.onclick = function () { if (lpFired) { lpFired = false; return; } addSubFolderQuick(b.getAttribute('data-bare')); }; });
     $$('[data-vcls]', box).forEach(function (b) { b.onclick = function () { var c = b.getAttribute('data-vcls'); if ((tab === 'stocks' || tab === 'mfs' || tab === 'fds') && c) { clsFilter = c; setTab('dashboard'); renderDrawerScope(); } else setClsFilter(c); if (drawerIsOverlay()) closeDrawer(); }; });
@@ -3588,7 +3774,7 @@
     var h = '<div class="card"><h3>By person <span class="muted small">tap for combined view</span></h3>';
     ps.map(function (p) { return { p: p, t: personTotals(p.id) }; }).sort(function (a, b) { return b.t.value - a.t.value; }).forEach(function (x) {
       var p = x.p, pt = x.t, n = personFolders(p.id).length;
-      h += '<div class="list-item" data-person="' + esc(p.id) + '"><div class="avatar" style="background:' + esc(p.color || '#999') + '">' + esc(initials(p.name)) + '</div>';
+      h += '<div class="list-item' + tintCls(pt.pnlPct) + '" data-person="' + esc(p.id) + '"' + retTint(pt.pnlPct) + '><div class="avatar" style="background:' + esc(p.color || '#999') + '">' + esc(initials(p.name)) + '</div>';
       h += '<div class="grow"><div class="li-title">' + esc(p.name) + entityBadge(p) + '</div><div class="li-sub">' + n + ' folder' + (n > 1 ? 's' : '') + ' · ' + pt.rows.length + ' holdings · <span class="' + cls(pt.dayChange) + '">' + sgn(pt.dayChange, C.fmtShort) + ' today</span></div>';
       h += '<div class="mini-bar"><i style="width:' + (pt.value / (t.value || 1) * 100).toFixed(1) + '%;background:' + esc(p.color || '#999') + '"></i></div></div>';
       h += '<div class="li-right"><b>' + C.fmtShort(pt.value) + '</b><span class="' + cls(pt.pnl) + '">' + sgn(pt.pnl, C.fmtShort) + ' (' + C.fmtPct(pt.pnlPct) + ')</span></div></div>';
@@ -4397,7 +4583,7 @@
           if (!on) { cfg.notify = false; save(); return; }
           Notification.requestPermission().then(function (p) { cfg.notify = p === 'granted'; save(); draw(); if (p === 'granted') { toast('Notifications on'); notifyDueFds(); } else toast('Notifications not allowed'); });
         };
-        $('#rm_ics', body).onclick = function () { exportFdIcs(S.holdings.filter(function (h) { return h.type === 'fd'; })); };
+        $('#rm_ics', body).onclick = function () { exportFdIcs(S.holdings.filter(function (h) { return h.type === 'fd' && !C.fdInactive(h); })); };
         $$('[data-id]', body).forEach(function (n) { n.onclick = function () { openHolding(n.getAttribute('data-id')); }; });
       }
       draw();
@@ -5096,11 +5282,29 @@
   }
 
   // ---------------- Fixed deposits menu (calculator view) ----------------
-  var fdShowMatured = false;
+  var fdShowMatured = false, fdShowClosed = false;
+  // 2.7.9: matured FD -> Closed (paid out) or Renewed; both leave net worth and totals
+  function fdMaturityValue(h) { var f = C.fdValue(h); return +h.maturityAmount > 0 ? +h.maturityAmount : Math.round(f.maturity || +h.principal || 0); }
+  function setFdStatus(id, st) {
+    var h = S.holdings.filter(function (x) { return x.id === id && x.type === 'fd'; })[0]; if (!h) return;
+    var md = C.fdValue(h).maturityDate, nm = (h.bank || 'FD') + (h.fdNo ? ' #' + h.fdNo : '');
+    doChange((st ? (st === 'closed' ? 'Close' : 'Renew') : 'Reopen') + ' FD ' + nm, function () {
+      if (st) { h.fdStatus = st; h.closedDate = h.closedDate || (md ? isoDay(md) : C.isoDate(new Date())); }
+      else { delete h.fdStatus; delete h.closedDate; }
+    }, st ? nm + (st === 'closed' ? ' marked closed' : ' marked renewed') + ' · out of net worth' : nm + ' is active again');
+  }
+  function openRenewedFd(id) {
+    var o = S.holdings.filter(function (x) { return x.id === id && x.type === 'fd'; })[0]; if (!o) return;
+    var md = C.fdValue(o).maturityDate;
+    var d = { id: C.uid(), type: 'fd', memberId: o.memberId, source: o.source || 'Manual', bank: o.bank || '', nominee: o.nominee || '', principal: fdMaturityValue(o),
+      startDate: md ? isoDay(md) : C.isoDate(new Date()), tenureMonths: o.tenureMonths || 0, tenureDays: o.tenureDays || 0, compounding: o.compounding || 'quarterly', remind: o.remind !== false, renewedFrom: o.id };
+    openForm('fd', d, { isNew: true, title: 'Add renewed FD' });
+  }
   function fdCompLabel(c) { return { quarterly: 'quarterly', monthly: 'monthly', 'half-yearly': 'half-yearly', yearly: 'yearly', simple: 'simple interest' }[c || 'quarterly'] || 'quarterly'; }
   function renderFds(el) {
-    var t = C.summarize(S, ctx(), scopeOpts());
-    var all = t.rows.filter(function (r) { return r.type === 'fd'; });
+    var t = C.summarize(S, ctx(), Object.assign(scopeOpts(), { includeClosed: true }));
+    var all0 = t.rows.filter(function (r) { return r.type === 'fd'; });
+    var closed = all0.filter(function (r) { return C.fdInactive(r.h); }), all = all0.filter(function (r) { return !C.fdInactive(r.h); });
     var live = all.filter(function (r) { return !(r.m.fd && r.m.fd.matured); }), matured = all.filter(function (r) { return r.m.fd && r.m.fd.matured; });
     var P = 0, cur = 0, mat = 0, accr = 0, wr = 0;
     live.forEach(function (r) { var f = r.m.fd || {}; var p0 = +r.h.principal || 0; P += p0; cur += r.value; mat += (f.maturity || p0); accr += f.interestEarned || 0; wr += p0 * (f.rate || 0); });
@@ -5110,23 +5314,33 @@
       '<div class="kpi k3"><small>Value today</small><b>' + C.fmtShort(cur) + '</b><span>interest so far ' + C.fmtShort(accr) + '</span></div>' +
       '<div class="kpi k4"><small>At maturity</small><b>' + C.fmtShort(mat) + '</b><span>interest ' + C.fmtShort(mat - P) + '</span></div></div>';
     x += '<div class="card span2"><div class="row between wrap gap"><h3 style="margin:0">Fixed deposits <span class="muted small">calculated · compounding quarterly unless set</span></h3><div class="row gap"><button class="btn sm" data-act="addfd">+ Add / scan FD</button></div></div>';
-    if (!all.length) x += '<div class="empty"><div class="em">🏦</div>No FDs yet. Add one, or scan an FD receipt (PDF / photo): with the principal known, the maturity amount, interest and today’s value are calculated.</div>';
+    if (!all0.length) x += '<div class="empty"><div class="em">🏦</div>No FDs yet. Add one, or scan an FD receipt (PDF / photo): with the principal known, the maturity amount, interest and today’s value are calculated.</div>';
     var list = live.slice().sort(function (a, b) { return ((a.m.fd && a.m.fd.daysLeft) || 9e9) - ((b.m.fd && b.m.fd.daysLeft) || 9e9); });
     if (fdShowMatured) list = list.concat(matured);
-    x += '<div class="fd-grid">' + list.map(function (r) {
-      var f = r.m.fd || {}, h = r.h, p0 = +h.principal || 0;
+    if (matured.length && !fdShowMatured) list = matured.filter(function (r) { return Date.now() - r.m.fd.maturityDate < 60 * DAYMS; }).concat(list); // recently matured stay visible so they can be closed / renewed
+    function fdCard(r) {
+      var f = r.m.fd || {}, h = r.h, p0 = +h.principal || 0, inact = C.fdInactive(h);
       var prog = f.totalDays ? Math.min(100, f.elapsedDays / f.totalDays * 100) : 0;
       var miss = [];
       if (!h.startDate) miss.push('start date'); if (!(h.tenureMonths || h.tenureDays)) miss.push('tenure / maturity date'); if (!(f.rate > 0)) miss.push('rate (or maturity amount)');
       var diff = +h.maturityAmount > 0 && f.maturity ? +h.maturityAmount - f.maturity : 0;
-      return '<div class="fd-card' + (f.matured ? ' matured' : '') + '" data-id="' + esc(r.id) + '"><div class="row between"><div><b>' + esc(h.bank || 'FD') + '</b>' + (h.fdNo ? ' <small class="muted">#' + esc(h.fdNo) + '</small>' : '') + (h.nominee ? ' <small class="muted">· Nominee: ' + esc(h.nominee) + '</small>' : '') + (f.matured ? ' <span class="badge">MATURED</span>' : '') + '<div class="li-sub">' + esc(r.member) + '</div></div><div class="fd-rate">' + (f.rate ? (+f.rate).toFixed(2) + '%' : '—') + '<small>' + (f.rateDerived ? 'from maturity amt' : fdCompLabel(f.compounding)) + '</small></div></div>' +
+      return '<div class="fd-card' + (f.matured ? ' matured' : '') + (inact ? ' closed' : '') + '" data-id="' + esc(r.id) + '"><div class="row between"><div><b>' + esc(h.bank || 'FD') + '</b>' + (h.fdNo ? ' <small class="muted">#' + esc(h.fdNo) + '</small>' : '') + (h.nominee ? ' <small class="muted">· Nominee: ' + esc(h.nominee) + '</small>' : '') + (inact ? ' <span class="badge">' + (h.fdStatus === 'renewed' ? 'RENEWED' : 'CLOSED') + '</span>' : (f.matured ? ' <span class="badge">MATURED</span>' : '')) + '<div class="li-sub">' + esc(r.member) + '</div></div><div class="fd-rate">' + (f.rate ? (+f.rate).toFixed(2) + '%' : '—') + '<small>' + (f.rateDerived ? 'from maturity amt' : fdCompLabel(f.compounding)) + '</small></div></div>' +
         '<div class="fd-kv"><div><small>Principal</small><b>' + C.fmtINR(p0, 0) + '</b></div><div><small>Value today</small><b>' + C.fmtINR(r.value, 0) + '</b></div><div><small>Interest so far</small><b class="gain">' + C.fmtINR(f.interestEarned || 0, 0) + '</b></div>' +
         '<div><small>Maturity amount</small><b>' + C.fmtINR(f.maturity || p0, 0) + '</b></div><div><small>Interest at maturity</small><b class="gain">' + C.fmtINR(f.interestAtMaturity || 0, 0) + '</b></div><div><small>Effective yield</small><b>' + (f.yield ? f.yield.toFixed(2) + '%' : '—') + '</b></div></div>' +
         '<div class="fd-prog"><i style="width:' + prog.toFixed(1) + '%"></i></div><div class="row between small muted"><span>' + (h.startDate ? C.fmtDate(h.startDate) : '—') + '</span><span>' + (f.matured ? 'matured' : (f.maturityDate ? f.daysLeft + ' days left' : '')) + '</span><span>' + (f.maturityDate ? C.fmtDate(f.maturityDate) : '—') + '</span></div>' +
         (miss.length ? '<div class="warn-t small mt">Add ' + esc(miss.join(', ')) + ' to calculate.</div>' : '') +
-        (Math.abs(diff) >= 2 ? '<div class="small muted mt">Receipt says ' + C.fmtINR(+h.maturityAmount, 0) + ' (' + (diff > 0 ? '+' : '') + C.fmtINR(diff, 0) + ' vs calculated: bank day-count / compounding may differ)</div>' : '') + '</div>';
-    }).join('') + '</div>';
-    if (matured.length) x += '<button class="btn ghost sm mt" data-act="fdmat">' + (fdShowMatured ? 'Hide' : 'Show') + ' ' + matured.length + ' matured FD' + (matured.length === 1 ? '' : 's') + '</button>';
+        (Math.abs(diff) >= 2 ? '<div class="small muted mt">Receipt says ' + C.fmtINR(+h.maturityAmount, 0) + ' (' + (diff > 0 ? '+' : '') + C.fmtINR(diff, 0) + ' vs calculated: bank day-count / compounding may differ)</div>' : '') +
+        (inact ? '<div class="row wrap gap mt fd-acts"><span class="small muted grow">' + (h.fdStatus === 'renewed' ? 'Renewed' : 'Closed') + (h.closedDate ? ' on ' + C.fmtDate(h.closedDate) : '') + ' · not in net worth</span>' + (h.fdStatus === 'renewed' && !h.renewedTo ? '<button type="button" class="btn sm" data-fdact="renewadd" data-fid="' + esc(r.id) + '">+ Add renewed FD</button>' : '') + '<button type="button" class="btn sm ghost" data-fdact="reopen" data-fid="' + esc(r.id) + '">Mark active</button></div>'
+          : (f.matured ? '<div class="row wrap gap mt fd-acts"><span class="small muted grow">Matured: still counted in net worth until you close or renew it.</span><button type="button" class="btn sm ghost" data-fdact="closed" data-fid="' + esc(r.id) + '">Mark closed</button><button type="button" class="btn sm" data-fdact="renewed" data-fid="' + esc(r.id) + '">Renewed</button></div>' : '')) + '</div>';
+    }
+    var seenFd = {};
+    x += '<div class="fd-grid">' + list.filter(function (r) { if (seenFd[r.id]) return false; seenFd[r.id] = 1; return true; }).map(fdCard).join('') + '</div>';
+    if (matured.length) x += '<button class="btn ghost sm mt" data-act="fdmat">' + (fdShowMatured ? 'Hide' : 'Show') + ' ' + matured.length + ' matured FD' + (matured.length === 1 ? '' : 's') + (fdShowMatured ? '' : ' · still in net worth: mark closed / renewed') + '</button>';
+    if (closed.length) {
+      var cv = closed.reduce(function (sm, r) { return sm + fdMaturityValue(r.h); }, 0);
+      x += ' <button class="btn ghost sm mt" data-act="fdclosed">' + (fdShowClosed ? 'Hide' : 'Show') + ' closed / renewed (' + closed.length + ')</button>';
+      if (fdShowClosed) x += '<div class="section-title" style="margin:14px 0 6px">Closed / renewed <span class="muted small">' + closed.length + ' · paid out ' + C.fmtShort(cv) + ' · not counted in net worth</span></div><div class="fd-grid">' + closed.sort(function (a, b) { return String(b.h.closedDate || '').localeCompare(String(a.h.closedDate || '')); }).map(fdCard).join('') + '</div>';
+    }
     x += '</div>';
     if (live.length) {
       var byY = {}; live.forEach(function (r) { if (r.m.fd && r.m.fd.maturityDate) { var y = r.m.fd.maturityDate.getFullYear(); byY[y] = (byY[y] || 0) + r.m.fd.maturity; } });
@@ -5142,6 +5356,17 @@
     $$('[data-id]', el).forEach(function (n) { n.onclick = function () { openHolding(n.getAttribute('data-id')); }; });
     $$('[data-act="addfd"]', el).forEach(function (n) { n.onclick = function () { openForm('fd'); }; });
     $$('[data-act="fdmat"]', el).forEach(function (n) { n.onclick = function () { fdShowMatured = !fdShowMatured; render(true); }; });
+    $$('[data-act="fdclosed"]', el).forEach(function (n) { n.onclick = function () { fdShowClosed = !fdShowClosed; render(true); }; });
+    $$('[data-fdact]', el).forEach(function (b) {
+      b.onclick = function (e) {
+        e.stopPropagation();
+        var a = b.getAttribute('data-fdact'), id = b.getAttribute('data-fid');
+        if (a === 'closed') setFdStatus(id, 'closed');
+        else if (a === 'renewed') { setFdStatus(id, 'renewed'); openRenewedFd(id); }
+        else if (a === 'renewadd') openRenewedFd(id);
+        else if (a === 'reopen') setFdStatus(id, '');
+      };
+    });
   }
 
   // ---------------- stock-market hero banner (Home only; bundled SVG, no hotlink) ----------------
@@ -5242,6 +5467,141 @@
     }, '', { size: 'form' });
   }
 
+  // ================= 2.7.9: Themes section (Menu › Themes and the top of Settings) =================
+  var THEME_KITS = [['auto', 'Default', 'Classic look, light or dark with your phone'], ['mint', 'Mint', 'Light fintech: mint-to-teal cards, charcoal top bar'], ['navy', 'Midnight', 'Navy side menu, green cards, orange chips']];
+  function themesPickerHtml() {
+    var cur = S.settings.theme || 'auto';
+    return '<div class="thp-grid">' + THEME_KITS.map(function (k) {
+      return '<button type="button" class="thp thp-' + (k[0] === 'auto' ? 'default' : k[0]) + (cur === k[0] ? ' on' : '') + '" data-thk="' + k[0] + '" aria-pressed="' + (cur === k[0]) + '"><span class="thp-m"><i class="h"></i><i class="c"></i><i class="l1"></i><i class="l2"></i><i class="s"></i></span><b>' + esc(k[1]) + (cur === k[0] ? ' ✓' : '') + '</b><small>' + esc(k[2]) + '</small></button>';
+    }).join('') + '</div>';
+  }
+  function bindThemesPicker(root, after) {
+    $$('[data-thk]', root).forEach(function (b) { b.onclick = function () { S.settings.theme = b.getAttribute('data-thk'); save(); applyTheme(); toast(themeInfo(S.settings.theme)[0] === 'auto' ? 'Default theme' : themeInfo(S.settings.theme)[1] + ' theme'); if (after) after(); }; });
+  }
+  function openThemes() {
+    openSheet('🎨 Themes', function (body, entry) {
+      function draw() {
+        var cur = S.settings.theme || 'auto', other = THEME_KITS.every(function (k) { return k[0] !== cur; });
+        body.innerHTML = '<p class="hint" style="margin-top:0">Tap a theme: it changes colours, cards, fonts, the side menu, buttons and icon tiles at once. Saved on this device.</p>' + themesPickerHtml() +
+          (other ? '<p class="hint">Now using <b>' + esc(themeInfo(cur)[1]) + '</b>.</p>' : '') + '<button type="button" class="btn ghost block mt" id="thMore">More colour themes & layout…</button>';
+        bindThemesPicker(body, function () { draw(); if (tab === 'settings') render(true); });
+        $('#thMore', body).onclick = function () { openAppearance(); };
+      }
+      entry.refresh = draw; draw();
+    }, '', { size: 'form' });
+  }
+
+  // ================= 2.7.9: side panel ("Shortcuts"): 5 slots on the right edge =================
+  // Destinations come from the drawer menu (#tabbar) plus the menu actions below, so the list follows the menu.
+  var SP_SLOTS = 5;
+  var SP_ACTIONS = [['act:themes', '🎨', 'Themes', 'Themes'], ['act:check', '🩺', 'Check accounts', 'Accounts'], ['act:nottrading', '💤', 'Not trading', 'Not trading'], ['act:newlist', '🆕', 'New listings', 'New listings'], ['act:manage', '👥', 'Manage profiles', 'Profiles']];
+  var SET_DEST = { themes: 'act:themes', check: 'act:check', manage: 'act:manage', nottrading: 'act:nottrading', newlist: 'act:newlist' };
+  function navDests() {
+    var icon = { dashboard: ['🏠', 'Home'] };
+    QUICK_TILES.forEach(function (q) { icon[q[0]] = [q[1], q[2]]; });
+    var out = $$('#tabbar button[data-tab]').map(function (b) {
+      var t = b.getAttribute('data-tab'), sp = b.querySelector('span'), lbl = sp ? sp.textContent.trim() : t, ic = icon[t] || ['•', lbl];
+      return { id: 'tab:' + t, icon: ic[0], label: lbl, short: ic[1] };
+    });
+    SP_ACTIONS.forEach(function (a) { out.push({ id: a[0], icon: a[1], label: a[2], short: a[3] }); });
+    return out;
+  }
+  function destById(id) { return navDests().filter(function (d) { return d.id === id; })[0]; }
+  function goDest(id) {
+    while (sheetStack.length) closeTop();
+    if (drawerIsOverlay()) closeDrawer();
+    document.body.classList.remove('sp-open');
+    if (/^tab:/.test(id)) return setTab(id.slice(4));
+    if (id === 'act:themes') return openThemes();
+    if (id === 'act:check') return openAccountsCheck();
+    if (id === 'act:manage') return openManageProfiles();
+    if (id === 'act:nottrading') return openNotTrading();
+    if (id === 'act:newlist') { rpSec = 'newlist'; return setTab('reports'); }
+  }
+  function spItems() {
+    var l = Array.isArray(S.settings.sidePanelItems) ? S.settings.sidePanelItems.slice(0, SP_SLOTS) : [];
+    while (l.length < SP_SLOTS) l.push(null);
+    return l.map(function (id) { return id && destById(id) ? id : null; });
+  }
+  function spSet(i, id) { var l = spItems(); l[i] = id || null; S.settings.sidePanelItems = l; save(); renderSidePanel(); refreshSheets(); }
+  function pinToPanel(id) {
+    var l = spItems(), d = destById(id); if (!d) return;
+    if (l.indexOf(id) >= 0) return toast(d.label + ' is already in the side panel');
+    var i = l.indexOf(null); if (i < 0) return toast('Side panel is full (5 slots): long-press a slot to replace it');
+    spSet(i, id);
+    if (!S.settings.sidePanel) { S.settings.sidePanel = true; save(); renderSidePanel(); }
+    toast('📌 ' + d.label + ' added to the side panel');
+  }
+  function pinHtml(id) { return '<span class="pin-btn" role="button" tabindex="0" data-pin="' + esc(id) + '" title="Add to side panel" aria-label="Add to side panel">📌</span>'; }
+  function bindPins(root) {
+    $$('[data-pin]', root).forEach(function (p) {
+      var go = function (e) { e.preventDefault(); e.stopPropagation(); pinToPanel(p.getAttribute('data-pin')); };
+      p.onclick = go; p.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') go(e); };
+    });
+  }
+  function spPick(i) {
+    var cur = spItems(), opts = navDests().filter(function (d) { return cur.indexOf(d.id) < 0 || cur[i] === d.id; }).map(function (d) { return { label: d.icon + '  ' + d.label, value: d.id, on: cur[i] === d.id }; });
+    picker('Shortcut ' + (i + 1) + ' of ' + SP_SLOTS, opts, function (v) { spSet(i, v); });
+  }
+  function spEdit(i) {
+    var d = destById(spItems()[i]); if (!d) return spPick(i);
+    picker(d.icon + ' ' + d.label, [{ label: '🔁 Replace with…', value: 'rep' }, { label: '✕ Remove from side panel', value: 'del' }, { label: 'Cancel', value: '' }], function (v) { if (v === 'rep') spPick(i); else if (v === 'del') spSet(i, null); });
+  }
+  var spEditMode = false;
+  function renderSidePanel() {
+    var on = !!S.settings.sidePanel;
+    document.body.classList.toggle('has-sidepanel', on);
+    var box = $('#sidePanel');
+    if (!on) { if (box) box.remove(); document.body.classList.remove('sp-open'); return; }
+    if (!box) {
+      box = document.createElement('aside'); box.id = 'sidePanel'; box.className = 'side-panel'; box.setAttribute('aria-label', 'Shortcuts');
+      box.addEventListener('click', function (e) { e.stopPropagation(); }); // the panel redraws itself on tap: keep the outside-tap closer away
+      ($('#app') || document.body).appendChild(box);
+    }
+    var items = spItems();
+    var x = '<button type="button" class="sp-tab" id="spTab" aria-label="Shortcuts" aria-expanded="' + document.body.classList.contains('sp-open') + '"><span>⋮</span></button><div class="sp-rail">';
+    x += items.map(function (id, i) {
+      var d = id && destById(id);
+      return d ? '<button type="button" class="sp-slot' + (('tab:' + tab) === id ? ' on' : '') + (spEditMode ? ' editing' : '') + '" data-sp="' + i + '" title="' + esc(d.label) + '"><span class="sp-ic">' + d.icon + '</span><span class="sp-l">' + esc(d.short) + '</span>' + (spEditMode ? '<i class="sp-x">✕</i>' : '') + '</button>'
+        : '<button type="button" class="sp-slot empty" data-sp="' + i + '" aria-label="Add shortcut ' + (i + 1) + '"><span class="sp-ic">+</span></button>';
+    }).join('');
+    x += '<button type="button" class="sp-edit' + (spEditMode ? ' on' : '') + '" id="spEdit" aria-pressed="' + spEditMode + '" title="Edit shortcuts">' + (spEditMode ? '✓' : '✎') + '</button></div>';
+    box.innerHTML = x;
+    $('#spTab', box).onclick = function () { document.body.classList.toggle('sp-open'); renderSidePanel(); };
+    $('#spEdit', box).onclick = function () { spEditMode = !spEditMode; renderSidePanel(); };
+    $$('[data-sp]', box).forEach(function (b) {
+      var i = +b.getAttribute('data-sp'), t = null, long = false;
+      var start = function () { long = false; clearTimeout(t); t = setTimeout(function () { long = true; if (items[i]) spEdit(i); }, 550); };
+      var stop = function () { clearTimeout(t); };
+      b.addEventListener('touchstart', start, { passive: true }); b.addEventListener('touchend', stop); b.addEventListener('touchmove', stop, { passive: true });
+      b.addEventListener('mousedown', start); b.addEventListener('mouseup', stop); b.addEventListener('mouseleave', stop);
+      b.addEventListener('contextmenu', function (e) { e.preventDefault(); if (items[i]) { long = true; spEdit(i); } });
+      b.onclick = function () { if (long) { long = false; return; } if (!items[i]) return spPick(i); if (spEditMode) return spEdit(i); goDest(items[i]); };
+    });
+  }
+  function initSidePanel() {
+    // a pin on every drawer menu item (shown only while the side panel is on)
+    $$('#tabbar button[data-tab]').forEach(function (b) { if (!b.querySelector('.pin-btn')) b.insertAdjacentHTML('beforeend', pinHtml('tab:' + b.getAttribute('data-tab'))); });
+    bindPins($('#tabbar'));
+    document.addEventListener('click', function (e) { if (document.body.classList.contains('sp-open') && e.target.isConnected && !e.target.closest('#sidePanel') && !e.target.closest('.modal-bg')) { document.body.classList.remove('sp-open'); renderSidePanel(); } });
+    renderSidePanel();
+  }
+  function openSidePanelSettings() {
+    openSheet('Side panel (shortcuts)', function (body, entry) {
+      function draw() {
+        var items = spItems();
+        var x = '<div class="row between toggle-row"><div><b>Show side panel</b><div class="hint">A slim rail with 5 shortcuts on the right edge: a small pull tab on phones, docked on wide screens.</div></div><label class="switch"><input type="checkbox" id="spOn"' + (S.settings.sidePanel ? ' checked' : '') + '><span></span></label></div>';
+        x += '<div class="section-title">Slots</div><div class="mh-list">' + items.map(function (id, i) { var d = id && destById(id); return '<div class="mh-row"><span class="grow"><b>' + (i + 1) + '. ' + (d ? d.icon + ' ' + esc(d.label) : '<span class="muted">Empty</span>') + '</b></span><button type="button" class="btn sm ghost" data-sps="' + i + '">' + (d ? 'Change' : '+ Add') + '</button>' + (d ? '<button type="button" class="btn sm ghost" data-spd="' + i + '">Remove</button>' : '') + '</div>'; }).join('') + '</div>';
+        x += '<p class="hint">Also: tap 📌 next to a menu item to put it in the first empty slot; long-press a slot (or tap ✎ on the panel) to replace or remove it.</p>';
+        body.innerHTML = x;
+        $('#spOn', body).onchange = function () { S.settings.sidePanel = this.checked; save(); renderSidePanel(); render(true); };
+        $$('[data-sps]', body).forEach(function (b) { b.onclick = function () { spPick(+b.getAttribute('data-sps')); }; });
+        $$('[data-spd]', body).forEach(function (b) { b.onclick = function () { spSet(+b.getAttribute('data-spd'), null); draw(); }; });
+      }
+      entry.refresh = draw; draw();
+    }, '', { size: 'form' });
+  }
+
   // ---------------- boot ----------------
   function boot() {
     load(); applyTheme(); applyLayout(); setTimeout(purgeTrash, 5000);
@@ -5252,6 +5612,7 @@
     if (S.settings.heatMode === 'pnl') heatMode = 'pnl';
     if (S.settings.heatScope === 'all') heatScope = 'all';
     $$('#tabbar button').forEach(function (b) { b.onclick = function () { while (sheetStack.length) closeTop(); if (drawerIsOverlay()) closeDrawer(); setTab(b.getAttribute('data-tab')); }; });
+    initSidePanel();
     $('#menuBtn').onclick = function () { if (document.body.classList.contains('drawer-open')) closeDrawer(); else openDrawer(); };
     $('#drawerClose').onclick = closeDrawer;
     $('#scrim').onclick = closeDrawer;
@@ -5850,6 +6211,7 @@
 
   window.__app = { secure: function () { return window.Secure; }, live: function () { return LIVE; }, setCls: function (c) { setClsFilter(c); }, sectorOf: function (ys, sym) { return sectorOf(ys, sym); }, appLocked: function () { return appLocked; }, unlockKeys: function (cb) { unlockKeys(cb); }, state: function () { return S; }, openForm: function (t, h) { openForm(t, h); }, refreshAll: refreshAll, httpGet: httpGet, exchangeQuote: exchangeQuote, EX: EX, setScope: setScope, setTab: function (t) { setTab(t); }, openProfile: function (id) { openProfile(id); }, openSyncPreview: openSyncPreview, openPreview: function (r) { openPreview(r); }, openStockSheet: function (id, o) { openStockSheet(id, o); }, setHoldView: function (v) { S.settings.holdView = v; render(); }, cache: function () { return CACHE; } };
   Object.assign(window.__app, { openAccountsCheck: function (pid) { openAccountsCheck(pid); }, openManageProfiles: function () { openManageProfiles(); }, addProfile: function () { addProfileForm(); }, audit: function () { return accountsAudit(true); }, undoLast: function (q) { undoLast(q); }, snaps: function () { return snapList().map(function (r) { return r.label; }); }, editSubFolder: function (id) { editSubFolder(id); }, deleteProfile: function (id) { deleteProfileFlow(id); }, deleteFolder: function (id) { deleteFolderFlow(id); }, moveHoldings: function (id) { moveHoldingsFlow(id); }, folderLabel: function (id) { return folderLabel(member(id)); } });
+  Object.assign(window.__app, { openNotTrading: function () { openNotTrading(); }, openRenewedFd: function (id) { openRenewedFd(id); }, goDest: function (id) { goDest(id); }, pinToPanel: function (id) { pinToPanel(id); }, navDests: function () { return navDests(); } });
   Object.assign(window.__app, { openOrganise: function () { openOrganise(); }, scopeActions: function (v) { scopeActions(v); }, undoOrganise: function () { undoLast(); }, openAppearance: function () { openAppearance(); }, suggestions: function () { return organiseSuggestions(); }, drawerEdit: function (on) { drawerEdit = !!on; renderDrawerScope(); } });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

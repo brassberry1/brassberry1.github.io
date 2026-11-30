@@ -174,6 +174,8 @@
     var price = q && isFinite(q.price) ? q.price : NaN;
     var prev = q && isFinite(q.prevClose) ? q.prevClose : NaN;
     var fromFile = false;
+    var manual = false;
+    if (isNaN(price) && +h.manualPrice > 0) { price = +h.manualPrice; manual = true; } // 2.7.9: value per share set by the user (no market price)
     if (isNaN(price) && +h.lastPrice > 0) { price = +h.lastPrice; fromFile = true; } // price from the imported statement
     var cost = qty * avg;
     var short = h.position === 'short';
@@ -182,7 +184,7 @@
     var pnl = hasPrice ? (short ? cost - mv : mv - cost) : 0;
     var day = (hasPrice && !isNaN(prev)) ? qty * (price - prev) * (short ? -1 : 1) : 0;
     // priceSource: 'live' (fresh quote), 'stale' (last known price; latest refresh failed), 'cost' (no price ever -> valued at cost)
-    var src = fromFile ? 'file' : (hasPrice ? (q.stale ? 'stale' : 'live') : 'cost');
+    var src = manual ? 'manual' : (fromFile ? 'file' : (hasPrice ? (q.stale ? 'stale' : 'live') : 'cost'));
     return {
       price: price, prevClose: prev, hasPrice: hasPrice, priceSource: src, priceTime: q && q.time,
       exposure: cost, marketValue: mv,
@@ -257,6 +259,8 @@
   }
 
   // 2.6: view filter by asset class: 'stock' | 'mf' | 'fd' | 'other' (PPF, EPF, NPS, gold, bonds, property...)
+  // 2.7.9: an FD marked closed (paid out) or renewed no longer counts in net worth or any total
+  function fdInactive(h) { return !!h && h.type === 'fd' && (h.fdStatus === 'closed' || h.fdStatus === 'renewed'); }
   function viewClass(h) { var t = h && h.type; return t === 'stock' || t === 'mf' || t === 'fd' ? t : 'other'; }
   function summarize(state, ctx, opts) {
     opts = opts || {};
@@ -264,7 +268,7 @@
     var idSet = null;
     if (opts.memberIds) { idSet = {}; opts.memberIds.forEach(function (id) { idSet[id] = 1; }); }
     var rows = (state.holdings || [])
-      .filter(function (h) { return (!opts.memberId || h.memberId === opts.memberId) && (!idSet || idSet[h.memberId]) && (!opts.cls || viewClass(h) === opts.cls); })
+      .filter(function (h) { return (opts.includeClosed || !fdInactive(h)) && (!opts.memberId || h.memberId === opts.memberId) && (!idSet || idSet[h.memberId]) && (!opts.cls || viewClass(h) === opts.cls); })
       .map(function (h) { return holdingRow(h, c, opts.asOf); });
     var t = { invested: 0, value: 0, pnl: 0, dayChange: 0, byClass: {}, byMember: {}, unpriced: 0, unpricedValue: 0, stale: 0, staleValue: 0, priced: 0 };
     rows.forEach(function (r) {
@@ -1222,7 +1226,7 @@
     num: num, fmtINR: fmtINR, fmtShort: fmtShort, fmtNum: fmtNum, fmtPct: fmtPct,
     parseDate: parseDate, isoDate: isoDate, addMonths: addMonths, fmtDate: fmtDate, isMarketOpen: isMarketOpen, istNow: istNow,
     yahooSymbol: yahooSymbol, fdValue: fdValue, fdSolveRate: fdSolveRate, fdMaturityDate: fdMaturityDate, fdAmountAt: fdAmountAt,
-    stockMetrics: stockMetrics, mfMetrics: mfMetrics, otherMetrics: otherMetrics, holdingRow: holdingRow, summarize: summarize,
+    stockMetrics: stockMetrics, mfMetrics: mfMetrics, otherMetrics: otherMetrics, holdingRow: holdingRow, summarize: summarize, fdInactive: fdInactive,
     sortRows: sortRows, filterRows: filterRows, CLASS_LABEL: CLASS_LABEL, assetClass: assetClass,
     parseYahooChart: parseYahooChart, parseYahooSearch: parseYahooSearch, parseMfLatest: parseMfLatest, parseAmfiNav: parseAmfiNav,
     parseRss: parseRss, newsUrl: newsUrl, parseYahooSpark: parseYahooSpark, parseNewsJson: parseNewsJson, groupNewsUrl: groupNewsUrl, matchNewsSymbol: matchNewsSymbol, newsShortName: newsShortName, newsQuery: newsQuery, decodeEntities: decodeEntities,
