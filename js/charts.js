@@ -26,11 +26,29 @@
       ctx.fillStyle = cssVar('--card2'); ctx.fill(); return;
     }
     var a = -Math.PI / 2;
-    items.forEach(function (it, i) {
+    // 2.6 designer themes: --donut: ring -> thin rounded ring segments on a track, with a soft glow (--chart-glow px)
+    var style = cssVar('--donut'), glow = parseFloat(cssVar('--chart-glow')) || 0;
+    if (style === 'ring') {
+      var lw = Math.max(8, size * 0.11), rr = size / 2 - lw / 2 - Math.max(3, glow / 2);
+      ctx.lineWidth = lw; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.strokeStyle = cssVar('--ring-track') || cssVar('--card2'); ctx.stroke();
+      var n = items.filter(function (it) { return it.value > 0; }).length, gap = n > 1 ? Math.min(0.12, lw / rr) : 0;
+      items.forEach(function (it, i) {
+        var v = Math.max(0, it.value); if (!v) return;
+        var sweep = v / total * Math.PI * 2, s0 = a + gap / 2, s1 = a + sweep - gap / 2;
+        if (s1 <= s0) { s1 = s0 + 0.001; }
+        var col = it.color || PALETTE[i % PALETTE.length];
+        ctx.save(); if (glow) { ctx.shadowColor = col; ctx.shadowBlur = glow; }
+        ctx.beginPath(); ctx.arc(cx, cy, rr, s0, s1); ctx.strokeStyle = col; ctx.stroke(); ctx.restore();
+        a += sweep;
+      });
+      ctx.lineCap = 'butt';
+    } else items.forEach(function (it, i) {
       var v = Math.max(0, it.value); if (!v) return;
       var sweep = v / total * Math.PI * 2;
       ctx.beginPath(); ctx.arc(cx, cy, r, a, a + sweep); ctx.arc(cx, cy, ir, a + sweep, a, true); ctx.closePath();
-      ctx.fillStyle = it.color || PALETTE[i % PALETTE.length]; ctx.fill();
+      ctx.fillStyle = it.color || PALETTE[i % PALETTE.length];
+      if (glow) { ctx.save(); ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = glow; ctx.fill(); ctx.restore(); } else ctx.fill();
       a += sweep;
     });
     if (opts.center) {
@@ -74,7 +92,9 @@
     ctx.fillStyle = grad; ctx.fill();
     ctx.beginPath();
     series.forEach(function (p, i) { if (i) ctx.lineTo(X(p[0]), Y(p[1])); else ctx.moveTo(X(p[0]), Y(p[1])); });
-    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    var lg = parseFloat(cssVar('--chart-glow')) || 0;
+    if (lg) { ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = lg; ctx.stroke(); ctx.restore(); } else ctx.stroke();
     // labels
     ctx.fillStyle = cssVar('--muted'); ctx.font = '11px system-ui'; ctx.textAlign = 'right';
     var fmt = opts.fmtY || function (v) { return v.toFixed(2); };

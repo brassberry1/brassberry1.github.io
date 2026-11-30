@@ -1,4 +1,4 @@
-/* Family Portfolio - web network layer (used when there is no Android bridge).
+/* Dugar Portfolio - web network layer (used when there is no Android bridge).
  * Browsers enforce CORS, so each upstream host is routed through a strategy list:
  *   mfapi.in          -> direct (sends ACAO *), then relay
  *   Yahoo Finance     -> relay (r.jina.ai) on query1, then query2

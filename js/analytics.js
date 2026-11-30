@@ -1,10 +1,24 @@
-/* Family Portfolio - analytics (pure functions, no DOM): reports, insights, events, shareholding, XIRR, treemap.
+/* Dugar Portfolio - analytics (pure functions, no DOM): reports, insights, events, shareholding, XIRR, treemap.
  * Browser: window.Analytics. Node: module.exports. Depends on Core (window.Core / require('./core.js')). */
 (function (root) {
   'use strict';
   var C = root.Core || (typeof require !== 'undefined' ? require('./core.js') : null);
   var DAY = 86400000;
   function fin(v) { return typeof v === 'number' && isFinite(v); }
+
+
+  // ---------- period references (IST): start of this calendar year and of this calendar quarter ----------
+  function monthKeyIST(ms) { var d = new Date(ms + 5.5 * 3600000 + 12 * 3600000); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2); }
+  function periodRefs(now) {
+    var d = new Date((now || Date.now()) + 5.5 * 3600000), y = d.getUTCFullYear(), m = d.getUTCMonth(), q = Math.floor(m / 3);
+    var qm = q * 3 - 1, qy = y; if (qm < 0) { qm = 11; qy = y - 1; }
+    return {
+      year: y, quarter: q + 1,
+      yeKey: String(y), qeKey: y + 'Q' + (q + 1),
+      yeMonth: (y - 1) + '-12', qeMonth: qy + '-' + ('0' + (qm + 1)).slice(-2),
+      yStart: Date.UTC(y, 0, 1) - 5.5 * 3600000, qStart: Date.UTC(y, q * 3, 1) - 5.5 * 3600000
+    };
+  }
 
   // ---------- Yahoo v7 spark (range=max&interval=1mo): all-time high/low on monthly closes ----------
   // Shape: { spark: { result: [ { symbol, response: [ { meta, timestamp:[..], indicators:{quote:[{close:[..]}]} } ] } ] } }
@@ -33,6 +47,15 @@
       if (!isFinite(s.ath)) s.ath = NaN; if (!isFinite(s.atl)) s.atl = NaN;
       if (fin(s.high52) && s.high52 >= s.athClose) s.athDate = 0; // within the last year (exact day unknown)
       if (fin(s.low52) && s.low52 <= s.atlClose) s.atlDate = 0;
+      // closes at the start of this calendar year / quarter (monthly bar of the month before) for YTD / QTD returns
+      var ref = periodRefs();
+      for (var k = 0; k < cl.length; k++) {
+        if (!fin(cl[k]) || cl[k] <= 0 || !ts[k]) continue;
+        var mk = monthKeyIST(ts[k] * 1000);
+        if (mk === ref.yeMonth) s.yeClose = cl[k];
+        if (mk === ref.qeMonth) s.qeClose = cl[k];
+      }
+      s.yeKey = ref.yeKey; s.qeKey = ref.qeKey;
       out[r.symbol] = s;
     });
     return out;
@@ -49,7 +72,7 @@
       if (!a) {
         var q = (quotes || {})[ys] || {}, st = (stats || {})[ys] || {};
         a = by[ys] = {
-          ys: ys, symbol: r.h.symbol, exchange: r.h.exchange || 'NSE', name: r.name, qty: 0, invested: 0, value: 0, pnl: 0, dayChange: 0, cost: 0,
+          ys: ys, symbol: r.h.symbol, label: C.stockLabel(r.h), isin: r.h.isin || '', exchange: r.h.exchange || 'NSE', name: r.name, qty: 0, invested: 0, value: 0, pnl: 0, dayChange: 0, cost: 0,
           price: r.m.price, prevClose: r.m.prevClose, hasPrice: r.m.hasPrice, priceSource: r.m.priceSource,
           dayPct: r.m.hasPrice ? r.dayChangePct : NaN,
           dayHigh: q.dayHigh, dayLow: q.dayLow, volume: q.volume,
@@ -271,21 +294,21 @@
   // ---------- insights (rule-based, not advice) ----------
   function insights(state, ctx, opts) {
     opts = opts || {};
-    var t = C.summarize(state, ctx, { memberId: opts.memberId });
+    var t = C.summarize(state, ctx, { memberId: opts.memberId, memberIds: opts.memberIds });
     var R = buildReports(t.rows, ctx.quotes, ctx.stats);
     var out = [], val = t.value || 1;
     var fmt = C.fmtShort;
     // concentration
-    R.biggest.forEach(function (a) { var w = a.value / val * 100; if (w > 15) out.push({ level: 'warn', icon: '⚖️', title: 'Concentration: ' + a.symbol + ' is ' + w.toFixed(1) + '% of ' + (opts.memberId ? 'this portfolio' : 'the family portfolio'), detail: 'A single stock above 15% adds concentration risk.', sym: a.ys }); });
+    R.biggest.forEach(function (a) { var w = a.value / val * 100; if (w > 15) out.push({ level: 'warn', icon: '⚖️', title: 'Concentration: ' + (a.label || a.symbol) + ' is ' + w.toFixed(1) + '% of ' + (opts.memberId || opts.memberIds ? 'this portfolio' : 'the family portfolio'), detail: 'A single stock above 15% adds concentration risk.', sym: a.ys }); });
     // big losers vs cost
     var deep = R.nonPerformers.filter(function (a) { return a.pnlPct <= -30; });
-    if (deep.length) out.push({ level: 'warn', icon: '📉', title: deep.length + ' stock' + (deep.length > 1 ? 's are' : ' is') + ' down more than 30% from cost', detail: deep.slice(0, 8).map(function (a) { return a.symbol + ' ' + C.fmtPct(a.pnlPct); }).join(', ') + (deep.length > 8 ? '…' : ''), list: deep.map(function (a) { return a.ys; }) });
-    if (R.near52l.length) out.push({ level: 'info', icon: '🔻', title: R.near52l.length + ' near their 52-week low (within 5%)', detail: R.near52l.slice(0, 8).map(function (a) { return a.symbol; }).join(', ') });
-    if (R.near52h.length) out.push({ level: 'good', icon: '🚀', title: R.near52h.length + ' near their 52-week high (within 5%)', detail: R.near52h.slice(0, 8).map(function (a) { return a.symbol; }).join(', ') });
+    if (deep.length) out.push({ level: 'warn', icon: '📉', title: deep.length + ' stock' + (deep.length > 1 ? 's are' : ' is') + ' down more than 30% from cost', detail: deep.slice(0, 8).map(function (a) { return (a.label || a.symbol) + ' ' + C.fmtPct(a.pnlPct); }).join(', ') + (deep.length > 8 ? '…' : ''), list: deep.map(function (a) { return a.ys; }) });
+    if (R.near52l.length) out.push({ level: 'info', icon: '🔻', title: R.near52l.length + ' near their 52-week low (within 5%)', detail: R.near52l.slice(0, 8).map(function (a) { return (a.label || a.symbol); }).join(', ') });
+    if (R.near52h.length) out.push({ level: 'good', icon: '🚀', title: R.near52h.length + ' near their 52-week high (within 5%)', detail: R.near52h.slice(0, 8).map(function (a) { return (a.label || a.symbol); }).join(', ') });
     // duplicates across portfolios
-    if (!opts.memberId) {
+    if (!opts.memberId && !opts.memberIds) {
       var dup = R.stocks.filter(function (a) { return a.memberIds.length > 1; }).sort(function (a, b) { return b.memberIds.length - a.memberIds.length; });
-      if (dup.length) out.push({ level: 'info', icon: '🔁', title: dup.length + ' stocks are held in more than one portfolio', detail: dup.slice(0, 8).map(function (a) { return a.symbol + ' (' + a.memberIds.length + ')'; }).join(', ') + (dup.length > 8 ? '…' : '') });
+      if (dup.length) out.push({ level: 'info', icon: '🔁', title: dup.length + ' stocks are held in more than one portfolio', detail: dup.slice(0, 8).map(function (a) { return (a.label || a.symbol) + ' (' + a.memberIds.length + ')'; }).join(', ') + (dup.length > 8 ? '…' : '') });
     }
     // tiny positions
     var tiny = t.rows.filter(function (r) { return r.type === 'stock' && r.value > 0 && r.value < 5000 && r.h.position !== 'short'; });
@@ -298,7 +321,7 @@
     var acts = ev.filter(function (e) { return (e.type === 'bonus' || e.type === 'split' || e.type === 'demerger') && syms[e.sym] && e.date >= now - DAY && e.date <= now + 60 * DAY; });
     acts.forEach(function (e) { out.push({ level: 'warn', icon: '✂️', title: e.sym + ': ' + e.text, detail: 'Ex-date ' + new Date(e.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) + '. Update the quantity and average price after the ex-date so P&L stays right.' }); });
     if (opts.dividends && opts.dividends.total > 0) {
-      var payers = {}; opts.dividends.items.forEach(function (i) { if (!opts.memberId || i.memberId === opts.memberId) payers[i.sym] = (payers[i.sym] || 0) + i.amount; });
+      var payers = {}; opts.dividends.items.forEach(function (i) { if ((!opts.memberId || i.memberId === opts.memberId) && (!opts.memberIds || opts.memberIds.indexOf(i.memberId) >= 0)) payers[i.sym] = (payers[i.sym] || 0) + i.amount; });
       var top = Object.keys(payers).sort(function (a, b) { return payers[b] - payers[a]; });
       if (top.length) out.push({ level: 'good', icon: '💰', title: top.length + ' dividend payers in the last 12 months', detail: 'Top: ' + top.slice(0, 6).map(function (s) { return s + ' ' + fmt(payers[s]); }).join(', ') });
     }
@@ -348,7 +371,7 @@
     parseNseDate: parseNseDate, nseDateParam: nseDateParam, dividendAmount: dividendAmount, actionType: actionType,
     parseNseActions: parseNseActions, parseNseEvents: parseNseEvents, dedupeEvents: dedupeEvents, dividendIncome: dividendIncome,
     parseScreenerShareholding: parseScreenerShareholding, shareholdingChange: shareholdingChange,
-    xirr: xirr, portfolioXirr: portfolioXirr, insights: insights, squarify: squarify, heatColor: heatColor, NEAR: NEAR
+    xirr: xirr, portfolioXirr: portfolioXirr, periodRefs: periodRefs, monthKeyIST: monthKeyIST, insights: insights, squarify: squarify, heatColor: heatColor, NEAR: NEAR
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   else root.Analytics = A;

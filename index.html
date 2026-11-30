@@ -4,53 +4,97 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Family Portfolio</title>
+<title>Dugar Portfolio · Dugar Family Portfolio</title>
 <meta name="theme-color" content="#f4f6fb">
-<meta name="description" content="Track your family's stocks, mutual funds, FDs and more. Data stays on your device.">
+<meta name="description" content="Dugar Portfolio (Dugar Family Portfolio): track the family's stocks, mutual funds, FDs and more, person by person. Data stays on your device.">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Portfolio">
+<meta name="apple-mobile-web-app-title" content="Dugar Portfolio">
+<meta name="application-name" content="Dugar Portfolio">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/app.css">
+<script>
+/* paint the splash in the saved theme / layout before the app script loads (no flash of the wrong colours) */
+(function () { window.__splashT0 = Date.now(); try { var h = JSON.parse(localStorage.getItem('fp_ui_hint') || 'null'); if (h) { var d = document.documentElement; if (h.dark) d.classList.add('dark'); if (h.theme) d.setAttribute('data-theme', h.theme); if (/^(neon3d|dialglow|lav3d)$/.test(h.theme)) d.classList.add('fx3d'); } } catch (e) { } })();
+</script>
 </head>
 <body>
+<div id="splash" class="splash" aria-hidden="true">
+  <div class="splash-in">
+    <img src="icons/icon-192.png" alt="" width="104" height="104">
+    <div class="splash-t">Dugar Portfolio</div>
+    <div class="splash-s">Dugar Family Portfolio</div>
+    <div class="splash-bar"><i></i></div>
+  </div>
+  <div class="splash-skip">Tap to skip</div>
+</div>
 <div id="app">
   <header class="topbar">
+    <button class="icon-btn hamburger" id="menuBtn" type="button" aria-label="Open menu" aria-controls="drawer" aria-expanded="false"><span></span><span></span><span></span><i class="upd-dot" id="updDot" hidden></i></button>
     <div class="tb-left">
-      <div class="tb-title" id="tbTitle">Dashboard</div>
+      <div class="tb-titles"><div class="tb-title" id="tbTitle">Dugar Portfolio</div><div class="tb-sub" id="tbSub">Dugar Family Portfolio</div></div>
       <button class="member-chip" id="memberChip" type="button"><span id="memberChipLabel">Whole family</span> <span class="caret">▾</span></button>
     </div>
     <div class="tb-right">
       <button class="btn sm install-top" id="installTop" type="button" hidden>⬇ Install app</button>
       <span class="mkt" id="mktStatus"></span>
-      <button class="icon-btn" id="btnRefresh" type="button" aria-label="Refresh">
+      <button class="icon-btn" id="btnRefresh" type="button" aria-label="Refresh prices">
         <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
       </button>
     </div>
   </header>
+  <div class="scrim" id="scrim"></div>
+  <aside class="drawer" id="drawer" aria-label="Main menu">
+    <div class="side-brand"><img src="icons/icon-192.png" alt=""><div><b>Dugar Portfolio</b><small class="sb-sub">Dugar Family Portfolio</small><small>🔒 Data stays on this device</small></div><button class="icon-btn drawer-close" id="drawerClose" type="button" aria-label="Close menu">✕</button></div>
+    <div class="drawer-scope" id="drawerScope"></div>
+    <nav class="drawer-nav" id="tabbar">
+      <button type="button" data-tab="dashboard" class="active"><svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg><span>Dashboard</span></button>
+      <button type="button" data-tab="stocks"><svg viewBox="0 0 24 24"><path d="M3.5 18.5l6-6 4 4L22 6.92 20.59 5.5l-7.09 8-4-4L2 17l1.5 1.5z"/></svg><span>Stocks</span></button>
+      <button type="button" data-tab="mfs"><svg viewBox="0 0 24 24"><path d="M4 10h3v7H4zm6.5 0h3v7h-3zM2 19h20v3H2zm15-9h3v7h-3zM12 1 2 6v2h20V6z"/></svg><span>Mutual funds</span></button>
+      <button type="button" data-tab="fds"><svg viewBox="0 0 24 24"><path d="M12 1 3 5v2h18V5l-9-4zM5 9v8h3V9H5zm5.5 0v8h3V9h-3zM16 9v8h3V9h-3zM3 19v3h18v-3H3z" opacity=".35"/><circle cx="12" cy="13" r="3.2"/></svg><span>Fixed deposits</span></button>
+      <button type="button" data-tab="holdings"><svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg><span>All holdings</span></button>
+      <button type="button" data-tab="reports"><svg viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg><span>Reports</span></button>
+      <button type="button" data-tab="analysis"><svg viewBox="0 0 24 24"><path d="M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z"/></svg><span>Analysis · sector-wise</span></button>
+      <button type="button" data-tab="family"><svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg><span>Family & profiles</span></button>
+      <button type="button" data-tab="profiles"><svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg><span>Profiles</span></button>
+      <button type="button" data-tab="docs"><svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg><span>Documents</span></button>
+      <button type="button" data-tab="news"><svg viewBox="0 0 24 24"><path d="M20 3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM10 17H5v-6h5v6zm9 0h-7v-2h7v2zm0-4h-7v-2h7v2zm0-4H5V7h14v2z"/></svg><span>News</span></button>
+      <button type="button" data-tab="import"><svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg><span>Import statements</span></button>
+      <button type="button" data-tab="apikeys"><svg viewBox="0 0 24 24"><path d="M12.65 10A6 6 0 1 0 12.65 14H17v4h4v-4h2v-4H12.65zM7 14a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg><span>API keys &amp; live data</span></button>
+      <button type="button" data-tab="settings"><svg viewBox="0 0 24 24"><path d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.5.5 0 0 0-.61.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.12.22.39.3.61.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.25.42.49.42h3.84c.25 0 .45-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.49 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg><span>Settings</span></button>
+    </nav>
+    <div class="drawer-foot">
+      <button type="button" class="btn ghost block" id="drawerUpdate">🔄 Check for updates</button>
+      <button type="button" class="btn ghost block" id="drawerInstall">⬇ Install app</button>
+      <button type="button" class="btn ghost block" id="drawerExit">🚪 Exit app</button>
+      <div class="hint" id="drawerVer"></div>
+    </div>
+  </aside>
   <div class="ptr" id="ptr"><div class="ptr-spin"></div></div>
   <main id="main" class="main"></main>
-  <nav class="tabbar" id="tabbar">
-    <div class="side-brand"><img src="icons/icon-192.png" alt=""><div><b>Family Portfolio</b><small>Data stays on this device</small></div></div>
-    <button data-tab="dashboard" class="active"><svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg><span>Dashboard</span></button>
-    <button data-tab="holdings"><svg viewBox="0 0 24 24"><path d="M3.5 18.5l6-6 4 4L22 6.92 20.59 5.5l-7.09 8-4-4L2 17l1.5 1.5z"/></svg><span>Holdings</span></button>
-    <button data-tab="reports"><svg viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg><span>Reports</span></button>
-    <button data-tab="news"><svg viewBox="0 0 24 24"><path d="M20 3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM10 17H5v-6h5v6zm9 0h-7v-2h7v2zm0-4h-7v-2h7v2zm0-4H5V7h14v2z"/></svg><span>News</span></button>
-    <button data-tab="import"><svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg><span>Import</span></button>
-    <button data-tab="settings"><svg viewBox="0 0 24 24"><path d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.5.5 0 0 0-.61.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.12.22.39.3.61.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.25.42.49.42h3.84c.25 0 .45-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.49 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg><span>Settings</span></button>
+  <nav class="bottom-nav" id="bottomNav" aria-label="Quick navigation" hidden>
+    <button type="button" data-bn="dashboard"><svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg><span>Home</span></button>
+    <button type="button" data-bn="stocks"><svg viewBox="0 0 24 24"><path d="M3.5 18.5l6-6 4 4L22 6.92 20.59 5.5l-7.09 8-4-4L2 17l1.5 1.5z"/></svg><span>Stocks</span></button>
+    <button type="button" data-bn="mfs"><svg viewBox="0 0 24 24"><path d="M4 10h3v7H4zm6.5 0h3v7h-3zM2 19h20v3H2zm15-9h3v7h-3zM12 1 2 6v2h20V6z"/></svg><span>Funds</span></button>
+    <button type="button" data-bn="fds"><svg viewBox="0 0 24 24"><path d="M12 1 3 5v2h18V5l-9-4zM5 9v8h3V9H5zm5.5 0v8h3V9h-3zM16 9v8h3V9h-3zM3 19v3h18v-3H3z" opacity=".35"/><circle cx="12" cy="13" r="3.2"/></svg><span>FDs</span></button>
+    <button type="button" data-bn="menu"><svg viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg><span>More</span></button>
   </nav>
   <div id="sheets"></div>
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </div>
 <script src="lib/xlsx.full.min.js"></script>
 <script src="lib/pdf.min.js"></script>
 <script src="js/core.js"></script>
+<script src="js/vault.js"></script>
+<script src="js/secure.js"></script>
+<script src="js/sectors.js"></script>
 <script src="js/analytics.js"></script>
 <script src="js/net.js"></script>
+<script src="js/livedata.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/app.js"></script>
 <script>

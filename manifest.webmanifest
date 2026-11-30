@@ -1,9 +1,9 @@
 {
-  "name": "Family Portfolio",
-  "short_name": "Portfolio",
-  "description": "Track your family's stocks, mutual funds, FDs and more: reports, heatmaps, corporate events. Data stays on your device.",
+  "name": "Dugar Portfolio · Dugar Family Portfolio",
+  "short_name": "Dugar Portfolio",
+  "description": "Dugar Portfolio (Dugar Family Portfolio): the family's stocks, mutual funds, FDs and more, grouped by person, with live NSE/BSE prices. Data stays on your device.",
   "id": "./",
-  "start_url": "./",
+  "start_url": "./?source=pwa",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
@@ -44,5 +44,47 @@
     "standalone",
     "minimal-ui"
   ],
-  "prefer_related_applications": false
+  "prefer_related_applications": false,
+  "shortcuts": [
+    {
+      "name": "Stocks",
+      "url": "./?tab=stocks",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Mutual funds",
+      "url": "./?tab=mfs",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Fixed deposits",
+      "url": "./?tab=fds",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Import statement",
+      "url": "./?tab=import",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
 }

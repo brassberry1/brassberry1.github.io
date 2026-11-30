@@ -1,0 +1,11 @@
+{
+  "version": "2.7.1",
+  "notes": [
+    "New: Check accounts (Menu › Check accounts, or Family). Every main name with each sub-folder, its broker, holdings per type, value and last import, plus warnings: empty folders, no broker tag, duplicate names, holdings from several brokers in one folder, holdings without a folder, and entries that look like they belong to another name.",
+    "Each sub-folder can have a broker: Kotak, ICICI Direct, Mehta Equities, Angel One, Zerodha, IFA Planet, Bank / FD or Other. The menu shows it as e.g. Indra Devi Dugar › Kotak / ICICI / Mehta. Renaming 'Bank' to 'ICICI' is one tap.",
+    "Manage profiles: add a new main name (Individual / HUF / Other, colour, sub-folders), delete a profile or sub-folder (move its holdings elsewhere or delete everything), move a profile or sub-folder under another name, make a sub-folder its own profile, move selected holdings between sub-folders, reorder.",
+    "Split by broker: a folder holding Kotak and ICICI holdings together splits into separate sub-folders in one tap.",
+    "Every change keeps a copy first: Undo right away from the message, or later from Manage profiles.",
+    "Fixes: main names with no sub-folders were missing from the menu; holdings without a folder were hidden; 'Kotak' and 'Kotak Securities' were treated as different sources (statements could add copies or miss a sub-folder); moving a folder under another name could drop its broker name."
+  ]
+}
