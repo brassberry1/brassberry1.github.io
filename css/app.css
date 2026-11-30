@@ -873,6 +873,10 @@ body.layout-compact .mh-name { font-size: 20px; }
 .hero-mini .grid3 small { display: block; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
 .ret-tbl tr[data-person] { cursor: pointer; }
 .ret-tbl .fam-row td { background: var(--card2); }
+.nw-split { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.25); }
+.nw-split > div { min-width: 64px; }
+.nw-split small { display: block; font-size: 11px; opacity: .85; }
+.nw-split b { font-size: 14px; }
 .ret-tbl td small { display: block; font-size: 10.5px; color: var(--muted); }
 
 /* --- market cap --- */
