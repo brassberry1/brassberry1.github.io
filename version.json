@@ -1,9 +1,17 @@
 {
-  "version": "2.7.7",
+  "version": "2.7.8",
   "notes": [
-    "Fix: the update screen now shows only what is new since the version you have installed, grouped by version (newest first). Before, it listed every old change too, so the new items were buried."
+    "Net worth now shows the split: Stocks, MF, FD and Other (PPF, EPF, NPS, gold… only when you have them), on the Home net worth card and as new columns in the Net worth & returns table for the family and each person.",
+    "FDs: holdings that sit in a folder not under any main name were counted in the family total but missing from every person's row. They now show as a 'Not under a name' row so the table adds up; fix them in Menu › Check accounts."
   ],
   "history": [
+    {
+      "version": "2.7.8",
+      "notes": [
+        "Net worth now shows the split: Stocks, MF, FD and Other (PPF, EPF, NPS, gold… only when you have them), on the Home net worth card and as new columns in the Net worth & returns table for the family and each person.",
+        "FDs: holdings that sit in a folder not under any main name were counted in the family total but missing from every person's row. They now show as a 'Not under a name' row so the table adds up; fix them in Menu › Check accounts."
+      ]
+    },
     {
       "version": "2.7.7",
       "notes": [
