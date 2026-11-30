@@ -1,6 +1,7 @@
 {
-  "version": "2.7.3",
+  "version": "2.7.4",
   "notes": [
+    "FD scan from a photo/screenshot: reads the details table again if maturity amount or rate is missed, so maturity amount, rate and the calculated principal fill in.",
     "Fix: 'sorted by % change' list rows were squashed, so % and value were cut. Rows are now taller with bigger text.",
     "FD scan: bank name now found even when the logo is a picture (Union Bank / Vyom, IFSC codes, or any '... Bank' name).",
     "FD scan: when the receipt has no principal, it is calculated from maturity amount, rate and dates (quarterly compounding). You can edit it before saving.",

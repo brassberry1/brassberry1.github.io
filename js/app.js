@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.7.3';
+  var APP_VERSION = '2.7.4';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -4054,7 +4054,7 @@
       return T.createWorker('eng', 1, {
         workerPath: base + 'worker.min.js', corePath: base, langPath: base.replace(/\/$/, ''), gzip: true,
         logger: function (m) { if (ocrProg && m.status === 'recognizing text') ocrProg(Math.round(m.progress * 100)); }
-      });
+      }).then(function (w) { return Promise.resolve(w.setParameters && w.setParameters({ tessedit_pageseg_mode: '3', preserve_interword_spaces: '1' })).then(function () { return w; }, function () { return w; }); });
     });
     ocrWorker.catch(function () { ocrWorker = null; });
     return ocrWorker;
@@ -4070,6 +4070,19 @@
       };
       img.onerror = function () { URL.revokeObjectURL(url); rej(new Error('Could not open the image')); };
       img.src = url;
+    });
+  }
+  // v2.7.4: second OCR pass in sparse-text mode (finds table cells like 'Maturity Amount | INR 6,01,609' that block mode skips)
+  function ocrSparse(file) {
+    return imageToCanvas(file).then(function (c) {
+      var g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height), a = d.data;
+      for (var i = 0; i < a.length; i += 4) { var y = 0.299 * a[i] + 0.587 * a[i + 1] + 0.114 * a[i + 2]; y = y > 170 ? 255 : (y < 110 ? 0 : (y - 110) * 255 / 60); a[i] = a[i + 1] = a[i + 2] = y; }
+      g.putImageData(d, 0, 0);
+      return getOcrWorker().then(function (w) {
+        return w.setParameters({ tessedit_pageseg_mode: '11' }).then(function () { return w.recognize(c); }).then(function (r) {
+          return w.setParameters({ tessedit_pageseg_mode: '3' }).then(function () { return (r && r.data && r.data.text) || ''; });
+        });
+      });
     });
   }
   function ocrCanvas(c, onProg) {
@@ -4223,6 +4236,10 @@
       st.files.push(file);
       out.innerHTML = '⏳ Reading ' + esc(file.name || 'file') + '…';
       fileToText(file, function (msg) { out.textContent = '⏳ ' + msg; }).then(function (text) {
+        var r0 = parseFdText(text);
+        if (/^image\//.test(file.type || '') && !(r0.maturityAmount > 0 && r0.rate > 0)) { out.textContent = '⏳ Reading the table again…'; return ocrSparse(file).then(function (t2) { return t2 + '\n' + text; }, function () { return text; }); }
+        return text;
+      }).then(function (text) {
         var r = parseFdText(text), got = [];
         if (r.bank) { setV('f_bank', r.bank); got.push('bank'); }
         if (r.principal) { setV('f_p', r.principal); got.push((r.principalDerived ? 'principal (calculated, edit if different) ' : 'principal ') + C.fmtINR(r.principal, 0)); }
