@@ -2,7 +2,7 @@
  * App shell + libraries: cache-first (precached on install, versioned).
  * Everything cross-origin (prices, NAVs, news, relays): not intercepted -> network only.
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'fp-web-v2.7.5';
+var VERSION = 'fp-web-v2.7.6';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',

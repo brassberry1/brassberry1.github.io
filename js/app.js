@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.7.5';
+  var APP_VERSION = '2.7.6';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -2194,6 +2194,7 @@
         x += '<div class="grid2">' + fld('Tenure (months)', inp('f_tm', h.tenureMonths, 'number', 'inputmode="numeric"')) + fld('+ days', inp('f_td', h.tenureDays, 'number', 'inputmode="numeric"')) + '</div>';
         x += '<div class="grid2">' + fld('Maturity date (fills tenure)', inp('f_mdate', h.startDate ? (function () { var md = C.fdValue(h).maturityDate; return md ? isoDay(md) : ''; })() : '', 'date')) + fld('Maturity amount on receipt (₹)', inp('f_mamt', h.maturityAmount, 'number', 'inputmode="decimal" step="any" placeholder="optional"')) + '</div>';
         x += '<div class="grid2">' + fld('FD / receipt number', inp('f_fdno', h.fdNo, 'text', 'autocapitalize="characters"')) + fld('Notes', inp('f_notes', h.notes)) + '</div>';
+        x += '<div class="grid2">' + fld('Nominee', inp('f_nominee', h.nominee || '', 'text', 'autocapitalize="words" placeholder="blank if none"')) + '</div>';
         x += '<div class="row between toggle-row"><div><b>Maturity reminder</b><div class="hint">Dashboard alert' + ' and notification before it matures</div></div><label class="switch"><input type="checkbox" id="f_rem"' + (h.remind !== false ? ' checked' : '') + '><span></span></label></div>';
         if (!isNew) x += '<div class="row"><button type="button" class="btn ghost sm grow" id="fd_gcal">📅 Google Calendar</button><button type="button" class="btn ghost sm grow" id="fd_ics">📅 Calendar file (.ics)</button></div>';
         x += '<div class="preview-box" id="f_prev"></div><br>';
@@ -2281,7 +2282,7 @@
           h.schemeCode = g('f_code'); h.name = g('f_name'); h.units = +g('f_units'); h.invested = +g('f_inv'); h.buyDate = g('f_date');
           if (!h.schemeCode || !(h.units > 0)) return toast('Scheme and units are required');
         } else if (type === 'fd') {
-          h.bank = g('f_bank'); h.principal = +g('f_p'); h.rate = +g('f_rate'); h.startDate = g('f_start'); h.tenureMonths = +g('f_tm') || 0; h.tenureDays = +g('f_td') || 0; h.compounding = g('f_comp'); h.notes = g('f_notes'); h.fdNo = g('f_fdno'); h.maturityAmount = +g('f_mamt') || ''; h.remind = $('#f_rem', body).checked;
+          h.bank = g('f_bank'); h.principal = +g('f_p'); h.rate = +g('f_rate'); h.startDate = g('f_start'); h.tenureMonths = +g('f_tm') || 0; h.tenureDays = +g('f_td') || 0; h.compounding = g('f_comp'); h.notes = g('f_notes'); h.fdNo = g('f_fdno'); h.nominee = (g('f_nominee') || '').trim(); h.maturityAmount = +g('f_mamt') || ''; h.remind = $('#f_rem', body).checked;
           if (!(h.principal > 0) && h.rate > 0 && h.maturityAmount > 0 && (h.tenureMonths || h.tenureDays)) h.principal = Math.round(h.maturityAmount / C.fdAmountAt(1, h.rate, h.tenureMonths / 12 + h.tenureDays / 365, h.compounding || 'quarterly'));
           if (!h.compounding) h.compounding = 'quarterly';
           if (!(h.principal > 0) || !(h.tenureMonths || h.tenureDays)) return toast('Principal and tenure (or maturity date) are required');
@@ -4184,6 +4185,8 @@
     else if (/(simple\s*interest|interest\s*pay\s*out|payout|non[\s-]*cumulative)/i.test(flat)) r.compounding = 'simple';
     else if (/(yearly|annual)\s*compound/i.test(flat)) r.compounding = 'yearly';
     else if (/quarter/i.test(flat)) r.compounding = 'quarterly';
+    var nre = /nominee(?:'?s)?[ \t]*(?:name)?[ \t]*[:\-]?[ \t]*([A-Za-z][A-Za-z .]{2,40}?)(?=\s+(?:branch|type|mobile|relation|address|email|city|pin|fd|account|a\/c|date|dob|age|share)\b|\s*[:|]|[ \t]*\n|$)/ig, nmm;
+    while ((nmm = nre.exec(s))) { if (!/^(name|details|not|nil|none|na|n a)\b/i.test(nmm[1].trim())) { r.nominee = nmm[1].trim().replace(/\s{2,}/g, ' ').replace(/\b([a-z])([a-z]*)/gi, function (_, f, rest) { return f.toUpperCase() + rest.toLowerCase(); }); break; } }
     var nm = s.match(/(name\s*of\s*(the\s*)?(depositor|holder|customer|applicant|investor)s?|depositor\s*name|customer\s*name|account\s*holder|first\s*holder|name)\s*[:\-]?\s*([A-Za-z][A-Za-z .]{2,40})/i);
     if (nm) r.holder = nm[4].trim().replace(/\s{2,}/g, ' ');
     // tenure from dates
@@ -4249,6 +4252,7 @@
         if (r.tenureMonths !== undefined) { setV('f_tm', r.tenureMonths); setV('f_td', r.tenureDays || 0); }
         if (r.compounding) { var sc = $('#f_comp', body); if (sc) { sc.value = r.compounding; sc.dispatchEvent(new Event('change', { bubbles: true })); } }
         if (r.fdNo) { setV('f_fdno', r.fdNo); got.push('FD no. ' + r.fdNo); }
+        if (r.nominee) { setV('f_nominee', r.nominee); got.push('nominee ' + r.nominee); }
         if (r.maturityAmount) { setV('f_mamt', r.maturityAmount); got.push('maturity amount ' + C.fmtINR(r.maturityAmount, 0)); }
         out.innerHTML = got.length ? '✅ Found: ' + esc(got.join(' · ')) + '. <b>Please check the fields before saving.</b>' + (r.holder ? '<br>Holder on receipt: ' + esc(r.holder) : '') :
           '⚠️ Could not read FD details from this file. The file will still be saved with the FD; fill the fields by hand.';
@@ -5090,7 +5094,7 @@
       var miss = [];
       if (!h.startDate) miss.push('start date'); if (!(h.tenureMonths || h.tenureDays)) miss.push('tenure / maturity date'); if (!(f.rate > 0)) miss.push('rate (or maturity amount)');
       var diff = +h.maturityAmount > 0 && f.maturity ? +h.maturityAmount - f.maturity : 0;
-      return '<div class="fd-card' + (f.matured ? ' matured' : '') + '" data-id="' + esc(r.id) + '"><div class="row between"><div><b>' + esc(h.bank || 'FD') + '</b>' + (h.fdNo ? ' <small class="muted">#' + esc(h.fdNo) + '</small>' : '') + (f.matured ? ' <span class="badge">MATURED</span>' : '') + '<div class="li-sub">' + esc(r.member) + '</div></div><div class="fd-rate">' + (f.rate ? (+f.rate).toFixed(2) + '%' : '—') + '<small>' + (f.rateDerived ? 'from maturity amt' : fdCompLabel(f.compounding)) + '</small></div></div>' +
+      return '<div class="fd-card' + (f.matured ? ' matured' : '') + '" data-id="' + esc(r.id) + '"><div class="row between"><div><b>' + esc(h.bank || 'FD') + '</b>' + (h.fdNo ? ' <small class="muted">#' + esc(h.fdNo) + '</small>' : '') + (h.nominee ? ' <small class="muted">· Nominee: ' + esc(h.nominee) + '</small>' : '') + (f.matured ? ' <span class="badge">MATURED</span>' : '') + '<div class="li-sub">' + esc(r.member) + '</div></div><div class="fd-rate">' + (f.rate ? (+f.rate).toFixed(2) + '%' : '—') + '<small>' + (f.rateDerived ? 'from maturity amt' : fdCompLabel(f.compounding)) + '</small></div></div>' +
         '<div class="fd-kv"><div><small>Principal</small><b>' + C.fmtINR(p0, 0) + '</b></div><div><small>Value today</small><b>' + C.fmtINR(r.value, 0) + '</b></div><div><small>Interest so far</small><b class="gain">' + C.fmtINR(f.interestEarned || 0, 0) + '</b></div>' +
         '<div><small>Maturity amount</small><b>' + C.fmtINR(f.maturity || p0, 0) + '</b></div><div><small>Interest at maturity</small><b class="gain">' + C.fmtINR(f.interestAtMaturity || 0, 0) + '</b></div><div><small>Effective yield</small><b>' + (f.yield ? f.yield.toFixed(2) + '%' : '—') + '</b></div></div>' +
         '<div class="fd-prog"><i style="width:' + prog.toFixed(1) + '%"></i></div><div class="row between small muted"><span>' + (h.startDate ? C.fmtDate(h.startDate) : '—') + '</span><span>' + (f.matured ? 'matured' : (f.maturityDate ? f.daysLeft + ' days left' : '')) + '</span><span>' + (f.maturityDate ? C.fmtDate(f.maturityDate) : '—') + '</span></div>' +

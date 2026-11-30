@@ -1,6 +1,7 @@
 {
-  "version": "2.7.5",
+  "version": "2.7.6",
   "notes": [
+    "FD: new Nominee field. FD scan fills it when the receipt shows a nominee, otherwise it stays blank. Shown on the FD card.",
     "FD scan: if the name on the receipt belongs to another person than the folder picked, a warning shows with a one-tap Move to the right folder (nominee and C/O names are ignored).",
     "FD scan from a photo/screenshot: reads the details table again if maturity amount or rate is missed, so maturity amount, rate and the calculated principal fill in.",
     "Fix: 'sorted by % change' list rows were squashed, so % and value were cut. Rows are now taller with bigger text.",
